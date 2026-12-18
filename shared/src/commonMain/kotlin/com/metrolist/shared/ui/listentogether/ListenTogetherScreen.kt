@@ -65,7 +65,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -149,7 +148,6 @@ import com.metrolist.shared.generated.resources.listen_together_connected
 import com.metrolist.shared.generated.resources.listen_together_connection_lost_guest
 import com.metrolist.shared.generated.resources.listen_together_copy_code
 import com.metrolist.shared.generated.resources.listen_together_copy_link
-import com.metrolist.shared.generated.resources.listen_together_create_room_title
 import com.metrolist.shared.generated.resources.listen_together_custom_server_maintainer
 import com.metrolist.shared.generated.resources.listen_together_custom_server_name
 import com.metrolist.shared.generated.resources.listen_together_description
@@ -257,6 +255,7 @@ import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.Dialog
 import com.metrolist.shared.ui.components.PopupVisibility
+import com.metrolist.shared.ui.components.WeBossScreenTitle
 import com.metrolist.shared.ui.icons.MetrolistIcons
 import com.metrolist.shared.ui.navigation.AdaptivePanes
 import com.metrolist.shared.ui.navigation.hasRoomForTwoPanes
@@ -273,7 +272,6 @@ import com.metrolist.shared.ui.settings.settingsPageSubtitle
 import com.metrolist.shared.ui.tv.tvFocusHighlight
 import com.metrolist.shared.ui.utils.DragScrollableColumn
 import com.metrolist.shared.ui.utils.carouselScroll
-import com.metrolist.shared.ui.utils.toPolygonShape
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import com.metrolist.shared.utils.ShareUrls
 import org.jetbrains.compose.resources.pluralStringResource
@@ -948,7 +946,10 @@ private fun ListenTogetherCreateJoinScreen(
                 item {
                     HostJoinTabs(
                         joinSelected = joinMode,
-                        onSelectHost = { joinMode = false },
+                        onSelectHost = {
+                            joinMode = false
+                            if (enabled) onCreateRoom()
+                        },
                         onSelectJoin = { joinMode = true },
                     )
                 }
@@ -981,6 +982,10 @@ private fun ListenTogetherCreateJoinScreen(
                             onClick = onJoinRoom,
                             enabled = enabled && roomCode.length == ROOM_CODE_LENGTH,
                             modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.onSurface,
+                                contentColor = MaterialTheme.colorScheme.surface,
+                            ),
                         ) {
                             Text(stringResource(Res.string.join_room))
                         }
@@ -998,15 +1003,6 @@ private fun ListenTogetherCreateJoinScreen(
                             error = usernameError,
                             onEdit = { showUsernameDialog = true },
                         )
-                    }
-                    item {
-                        ExpressiveButton(
-                            onClick = onCreateRoom,
-                            enabled = enabled,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(Res.string.listen_together_create_room_title))
-                        }
                     }
                 }
                 item {
@@ -1122,46 +1118,37 @@ private fun HeroHeader(
     compact: Boolean,
     onIconDoubleTap: (() -> Unit)?,
 ) {
-    val cookie = MaterialShapes.Cookie9Sided.toPolygonShape()
     val currentDoubleTap by rememberUpdatedState(onIconDoubleTap)
-    Row(
+    Column(
         modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(if (compact) 12.dp else 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = stringResource(Res.string.listen_together).replaceFirst(' ', '\n'),
-                style = if (compact) MaterialTheme.typography.headlineMedium else MaterialTheme.typography.headlineLarge,
-                fontWeight = FontWeight.ExtraBold,
-                lineHeight = if (compact) 30.sp else 36.sp,
-            )
-            Text(
-                text = stringResource(Res.string.listen_together_entry_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
+        Text(stringResource(Res.string.listen_together), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Text(
+            stringResource(Res.string.listen_together_entry_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Box(
-            modifier =
-                Modifier
-                    .size(if (compact) 64.dp else 80.dp)
-                    .clip(cookie)
-                    .background(MaterialTheme.colorScheme.primaryContainer)
-                    .pointerInput(Unit) {
-                        detectTapGestures(onDoubleTap = { currentDoubleTap?.invoke() })
-                    },
+            modifier = Modifier.align(Alignment.CenterHorizontally)
+                .size(if (compact) 108.dp else 132.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(Color(0x335E42D2), Color.Transparent),
+                    ),
+                    CircleShape,
+                )
+                .pointerInput(Unit) {
+                    detectTapGestures(onDoubleTap = { currentDoubleTap?.invoke() })
+                },
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = MetrolistIcons.Outlined.Group,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.size(if (compact) 32.dp else 40.dp),
-            )
+            Box(Modifier.size(94.dp).border(1.dp, Color(0x665E42D2), CircleShape))
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(MetrolistIcons.Outlined.Group, null, Modifier.size(22.dp))
+                Icon(MetrolistIcons.Outlined.Headphones, null, Modifier.size(38.dp))
+                Icon(MetrolistIcons.Outlined.Group, null, Modifier.size(22.dp))
+            }
         }
     }
 }
@@ -1290,26 +1277,21 @@ private fun HostJoinTabs(
     onSelectHost: () -> Unit,
     onSelectJoin: () -> Unit,
 ) {
-    Row(
-        modifier =
-            Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(32.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
-                .padding(4.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         ExpressiveTab(
             text = stringResource(Res.string.listen_together_host_action),
             selected = !joinSelected,
             onClick = onSelectHost,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
         ExpressiveTab(
             text = stringResource(Res.string.listen_together_join_tab),
             selected = joinSelected,
             onClick = onSelectJoin,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -1333,16 +1315,23 @@ private fun ExpressiveTab(
         colors =
             ToggleButtonDefaults.colors(
                 containerColor = Color.Transparent,
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurface,
                 checkedContainerColor = MaterialTheme.colorScheme.primary,
                 checkedContentColor = MaterialTheme.colorScheme.onPrimary,
             ),
         modifier =
             modifier
                 .heightIn(
-                    min = ButtonDefaults.MediumContainerHeight,
+                    min = 42.dp,
                 ).tvFocusHighlight(CircleShape)
-                .clip(ToggleButtonDefaults.shape),
+                .clip(ToggleButtonDefaults.shape)
+                .then(
+                    if (selected) Modifier else Modifier.border(
+                        1.dp,
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                        ToggleButtonDefaults.shape,
+                    ),
+                ),
     ) {
         Text(
             text = text,
@@ -1864,7 +1853,7 @@ private fun ListenTogetherScaffold(
         topBar = {
             if (onNavigateBack != null || title.isNotBlank() || actions != null) {
                 TopAppBar(
-                    title = { Text(title, fontWeight = FontWeight.SemiBold) },
+                    title = { WeBossScreenTitle(title) },
                     navigationIcon = navigationIcon,
                     actions = actions ?: {},
                     colors = colors,

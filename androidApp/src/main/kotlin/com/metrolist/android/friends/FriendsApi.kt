@@ -54,6 +54,8 @@ data class FriendsProfile(
     val track: FriendsTrack?,
     val wrappedVisible: Boolean,
     val avatarRevision: String? = null,
+    val wrappedSaved: Boolean = false,
+    val liveTrackVisible: Boolean? = null,
 )
 
 @Serializable

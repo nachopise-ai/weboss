@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -31,12 +32,14 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -54,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +89,10 @@ import com.metrolist.shared.generated.resources.friends_requests
 import com.metrolist.shared.generated.resources.friends_requests_count
 import com.metrolist.shared.generated.resources.friends_my_profile
 import com.metrolist.shared.generated.resources.friends_profile_settings
+import com.metrolist.shared.generated.resources.friends_privacy_settings
+import com.metrolist.shared.generated.resources.friends_share_wrapped
+import com.metrolist.shared.generated.resources.friends_share_live_track
+import com.metrolist.shared.generated.resources.friends_share_live_track_hint
 import com.metrolist.shared.generated.resources.friends_display_name
 import com.metrolist.shared.generated.resources.friends_profile_id
 import com.metrolist.shared.generated.resources.friends_copy_id
@@ -115,10 +123,7 @@ import com.metrolist.shared.generated.resources.friends_room_message
 import com.metrolist.shared.generated.resources.friends_join_room
 import com.metrolist.shared.generated.resources.friends_wrapped_visible
 import com.metrolist.shared.generated.resources.friends_wrapped_private
-import com.metrolist.shared.generated.resources.friends_wrapped_description
-import com.metrolist.shared.generated.resources.friends_wrapped_preview
 import com.metrolist.shared.generated.resources.friends_wrapped_publish
-import com.metrolist.shared.generated.resources.friends_wrapped_make_private
 import com.metrolist.shared.generated.resources.friends_wrapped_view
 import com.metrolist.shared.generated.resources.friends_wrapped_year
 import com.metrolist.shared.generated.resources.friends_wrapped_minutes
@@ -165,6 +170,7 @@ fun FriendsScreen(
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var typedId by rememberSaveable { mutableStateOf("") }
     var removalId by rememberSaveable { mutableStateOf<String?>(null) }
+    var privacyExpanded by rememberSaveable(me?.id) { mutableStateOf(false) }
 
     fun goBack() {
         page = when (page) {
@@ -179,7 +185,9 @@ fun FriendsScreen(
         friends.clearWrapped()
     }
 
-    BackHandler(page != FriendsPage.List && friends.sessionActive) { goBack() }
+    BackHandler((page != FriendsPage.List || privacyExpanded) && friends.sessionActive) {
+        if (page == FriendsPage.List) privacyExpanded = false else goBack()
+    }
 
     LaunchedEffect(invitedFriendId, friends.sessionActive, me?.id) {
         if (invitedFriendId != null && friends.sessionActive && me != null) {
@@ -218,7 +226,21 @@ fun FriendsScreen(
 
             me == null -> ProfileSettings(null, friends)
             page == FriendsPage.List -> {
-                ProfileCard(me, friends, onOpen = { page = FriendsPage.Settings })
+                ProfileCard(
+                    me,
+                    friends,
+                    onOpen = { page = FriendsPage.Settings },
+                    actions = {
+                        IconButton({ privacyExpanded = !privacyExpanded }) {
+                            Icon(
+                                MetrolistIcons.Outlined.Settings,
+                                contentDescription = stringResource(Res.string.friends_privacy_settings),
+                                tint = if (privacyExpanded) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
+                    expandedContent = if (privacyExpanded) ({ FriendPrivacySettings(me, friends) }) else null,
+                )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button({ page = FriendsPage.Add }) { Text(stringResource(Res.string.friends_add)) }
                     val pending = overview.incoming.size + overview.roomInvites.size
@@ -570,7 +592,7 @@ private fun ProfileSettings(
             singleLine = true,
         )
         Button(
-            { friends.saveProfile(name.trim(), me?.wrappedVisible == true) },
+            { friends.saveProfile(name.trim()) },
             enabled = !friends.busy && name.trim().isNotEmpty() && name.trim() != me?.name,
         ) { Text(stringResource(Res.string.friends_save)) }
         if (me != null) {
@@ -580,20 +602,6 @@ private fun ProfileSettings(
                 enabled = !friends.busy,
                 onClick = onPlaylistSettings,
             )
-            SectionTitle(
-                stringResource(if (me.wrappedVisible) Res.string.friends_wrapped_visible else Res.string.friends_wrapped_private),
-            )
-            Text(stringResource(Res.string.friends_wrapped_description))
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(friends::prepareWrapped, enabled = !friends.busy) {
-                    Text(stringResource(Res.string.friends_wrapped_preview))
-                }
-                if (me.wrappedVisible) {
-                    TextButton({ friends.saveProfile(me.name, false) }, enabled = !friends.busy) {
-                        Text(stringResource(Res.string.friends_wrapped_make_private))
-                    }
-                }
-            }
             TextButton(friends::signOut, enabled = !friends.busy) { Text(stringResource(Res.string.friends_sign_out)) }
         }
     }
@@ -616,11 +624,12 @@ private fun ProfileCard(
     friends: FriendsController,
     onOpen: (() -> Unit)? = null,
     actions: @Composable (() -> Unit)? = null,
+    expandedContent: @Composable (() -> Unit)? = null,
 ) {
     val stale = friends.overviewStale
-    CardContent(modifier = if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen)) {
+    CardContent {
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().then(if (onOpen == null) Modifier else Modifier.clickable(onClick = onOpen)),
             horizontalArrangement = Arrangement.spacedBy(7.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -655,6 +664,54 @@ private fun ProfileCard(
             }
             if (actions != null) Row(verticalAlignment = Alignment.CenterVertically) { actions() }
         }
+        if (expandedContent != null) {
+            HorizontalDivider()
+            expandedContent()
+        }
+    }
+}
+
+@Composable
+private fun FriendPrivacySettings(me: FriendsProfile, friends: FriendsController) {
+    PrivacySwitch(
+        title = stringResource(Res.string.friends_share_wrapped),
+        summary = stringResource(if (me.wrappedVisible) Res.string.friends_wrapped_visible else Res.string.friends_wrapped_private),
+        checked = me.wrappedVisible,
+        enabled = !friends.busy,
+    ) { visible ->
+        when {
+            visible && !me.wrappedSaved -> friends.prepareWrapped()
+            me.liveTrackVisible == null -> friends.saveProfile(me.name, wrappedVisible = false)
+            else -> friends.savePrivacy(wrappedVisible = visible)
+        }
+    }
+    PrivacySwitch(
+        title = stringResource(Res.string.friends_share_live_track),
+        summary = stringResource(Res.string.friends_share_live_track_hint),
+        checked = me.liveTrackVisible != false,
+        enabled = !friends.busy && me.liveTrackVisible != null,
+        onCheckedChange = { friends.savePrivacy(liveTrackVisible = it) },
+    )
+}
+
+@Composable
+private fun PrivacySwitch(
+    title: String,
+    summary: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onCheckedChange),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

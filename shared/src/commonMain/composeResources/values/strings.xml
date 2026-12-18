@@ -5947,4 +5947,8 @@
     <string name="friends_profile_required">Choose the name your friends will see.</string>
     <string name="friends_room_unavailable">This room is unavailable. Ask your friend for a new invitation.</string>
     <string name="friends_qr_hint">Have your friend scan this code from WeBoss.</string>
+    <string name="friends_privacy_settings">Privacy settings</string>
+    <string name="friends_share_wrapped">Share my Wrapped</string>
+    <string name="friends_share_live_track">Show my current song</string>
+    <string name="friends_share_live_track_hint">Your online status stays visible.</string>
 </resources>

@@ -2736,4 +2736,8 @@
     <string name="friends_profile_required">Elige el nombre que verán tus amigos.</string>
     <string name="friends_room_unavailable">Esta sala no está disponible. Pídele a tu amigo otra invitación.</string>
     <string name="friends_qr_hint">Pídele a tu amigo que escanee el código desde WeBoss.</string>
+    <string name="friends_privacy_settings">Ajustes de privacidad</string>
+    <string name="friends_share_wrapped">Compartir mi Wrapped</string>
+    <string name="friends_share_live_track">Mostrar mi canción en directo</string>
+    <string name="friends_share_live_track_hint">Tu estado en línea sigue visible.</string>
 </resources>

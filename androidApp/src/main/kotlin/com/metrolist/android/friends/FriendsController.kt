@@ -151,14 +151,27 @@ class FriendsController internal constructor(
         }
     }
 
-    fun saveProfile(name: String, wrappedVisible: Boolean) = perform {
+    fun saveProfile(name: String, wrappedVisible: Boolean? = null) = perform {
         val saved = api.action("save_profile", buildJsonObject {
             put("name", name.trim())
-            if (!wrappedVisible) put("wrappedVisible", false)
+            if (wrappedVisible == false) put("wrappedVisible", false)
         })
         val profile = friendsJson.decodeFromJsonElement(FriendsProfile.serializer(), saved)
         overview = overview?.copy(me = profile) ?: FriendsOverview(profile, emptyList(), emptyList(), emptyList(), emptyList())
         notice = "profile_saved"
+        refreshAfterChange()
+    }
+
+    fun savePrivacy(wrappedVisible: Boolean? = null, liveTrackVisible: Boolean? = null) = perform {
+        val current = account ?: return@perform
+        val saved = api.action("save_privacy", buildJsonObject {
+            wrappedVisible?.let { put("wrappedVisible", it) }
+            liveTrackVisible?.let { put("liveTrackVisible", it) }
+        }, asAccount = current)
+        if (account != current) return@perform
+        val profile = friendsJson.decodeFromJsonElement(FriendsProfile.serializer(), saved)
+        ++requestSerial
+        overview = overview?.copy(me = profile)
         refreshAfterChange()
     }
 
@@ -267,7 +280,7 @@ class FriendsController internal constructor(
         api.action("publish_wrapped", buildJsonObject {
             put("summary", friendsJson.encodeToJsonElement(FriendsWrapped.serializer(), summary))
         })
-        overview = overview?.let { it.copy(me = it.me?.copy(wrappedVisible = true)) }
+        overview = overview?.let { it.copy(me = it.me?.copy(wrappedVisible = true, wrappedSaved = true)) }
         preview = null
         notice = "wrapped_published"
         refreshAfterChange()

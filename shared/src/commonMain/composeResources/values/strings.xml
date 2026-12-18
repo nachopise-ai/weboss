@@ -5951,4 +5951,11 @@
     <string name="friends_share_wrapped">Share my Wrapped</string>
     <string name="friends_share_live_track">Show my current song</string>
     <string name="friends_share_live_track_hint">Your online status stays visible.</string>
+    <string name="profile_performance">View performance</string>
+    <string name="profile_your_account">Your account</string>
+    <plurals name="profile_active_integrations">
+        <item quantity="one">%1$d active</item>
+        <item quantity="other">%1$d active</item>
+    </plurals>
+    <string name="profile_settings">Settings</string>
 </resources>

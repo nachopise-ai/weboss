@@ -2740,4 +2740,11 @@
     <string name="friends_share_wrapped">Compartir mi Wrapped</string>
     <string name="friends_share_live_track">Mostrar mi canción en directo</string>
     <string name="friends_share_live_track_hint">Tu estado en línea sigue visible.</string>
+    <string name="profile_performance">Ver rendimiento</string>
+    <string name="profile_your_account">Tu cuenta</string>
+    <plurals name="profile_active_integrations">
+        <item quantity="one">%1$d activa</item>
+        <item quantity="other">%1$d activas</item>
+    </plurals>
+    <string name="profile_settings">Ajustes</string>
 </resources>

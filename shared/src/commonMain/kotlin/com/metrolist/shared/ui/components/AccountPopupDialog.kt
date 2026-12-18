@@ -111,7 +111,7 @@ fun AccountPopupDialog(
                                     .widthIn(max = AccountPopupMaxWidth)
                                     .fillMaxWidth(),
                             shape = if (bottomProfile) RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp) else RoundedCornerShape(28.dp),
-                            color = if (bottomProfile) Color(0xFF101010) else MaterialTheme.colorScheme.surface,
+                            color = if (bottomProfile) Color(0xFF090909) else MaterialTheme.colorScheme.surface,
                         ) {
                             AccountMenuContent(
                                 isSignedIn = isSignedIn,
@@ -130,7 +130,7 @@ fun AccountPopupDialog(
                                 isLoggingOut = isLoggingOut,
                                 showStatistics = showStatistics,
                                 showIntegrations = showIntegrations,
-                                modifier = Modifier.padding(14.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
                                 initialFocusRequester = initialFocusRequester,
                                 focusModifier = focusModifier,
                                 afterMenuContent = afterMenuContent,

@@ -2162,4 +2162,11 @@
     <string name="edit_playlist_cover">Editar carátula de la playlist</string>
     <string name="edit_playlist_cover_note">Tu cuenta debe estar vinculada a un numero telefónico y verificada en YouTube Music para cambiar la carátula de la playlist</string>
     <string name="edit_playlist_cover_note_wait">Después de seleccionar una imagen espera un momento para que la nueva carátula aparezca en tu playlist</string>
+    <string name="profile_performance">Ver rendimiento</string>
+    <string name="profile_your_account">Tu cuenta</string>
+    <plurals name="profile_active_integrations">
+        <item quantity="one">%1$d activa</item>
+        <item quantity="other">%1$d activas</item>
+    </plurals>
+    <string name="profile_settings">Ajustes</string>
 </resources>

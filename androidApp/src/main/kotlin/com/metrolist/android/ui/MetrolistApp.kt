@@ -241,6 +241,7 @@ import com.metrolist.android.ui.theme.MetrolistTheme
 import com.metrolist.android.ui.utils.appBarScrollBehavior
 import com.metrolist.android.ui.utils.resetHeightOffset
 import com.metrolist.android.update.AppUpdateManager
+import com.metrolist.android.update.WeBossUpdateWorker
 import com.metrolist.android.update.AppUpdateState
 import com.metrolist.android.update.GitHubRelease
 import com.metrolist.android.utils.isAndroidAutomotive
@@ -617,6 +618,7 @@ fun MetrolistApp(
 
         LaunchedEffect(Unit) {
             if (!BuildConfig.UPDATER_ENABLED || !App.claimStartupUpdateCheck()) return@LaunchedEffect
+            WeBossUpdateWorker.schedule(context)
             val previousVersion = Settings.shared.lastRunAppVersion
             val wasUpdated = previousVersion.isNotBlank() && previousVersion != BuildConfig.VERSION_NAME
             val available =

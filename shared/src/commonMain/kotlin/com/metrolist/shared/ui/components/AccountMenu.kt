@@ -6,6 +6,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -38,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,6 +82,10 @@ import com.metrolist.shared.generated.resources.close
 import com.metrolist.shared.generated.resources.credits_license_name
 import com.metrolist.shared.generated.resources.privacy_diagnostics
 import com.metrolist.shared.generated.resources.profile
+import com.metrolist.shared.generated.resources.profile_performance
+import com.metrolist.shared.generated.resources.profile_settings
+import com.metrolist.shared.generated.resources.profile_your_account
+import com.metrolist.shared.generated.resources.profile_active_integrations
 import com.metrolist.shared.generated.resources.account_menu_title
 import com.metrolist.shared.generated.resources.account_sign_in
 import com.metrolist.shared.generated.resources.account_user_icon
@@ -91,6 +97,8 @@ import com.metrolist.shared.generated.resources.menu_history
 import com.metrolist.shared.generated.resources.settings
 import com.metrolist.shared.generated.resources.statistics
 import com.metrolist.shared.generated.resources.switch_youtube_channel
+import com.metrolist.shared.scrobble.ScrobbleSessions
+import com.metrolist.shared.settings.Settings
 import com.metrolist.shared.ui.components.AlertDialog
 import com.metrolist.shared.ui.components.images.AsyncImage
 import com.metrolist.shared.ui.icons.MetrolistIcons
@@ -102,6 +110,7 @@ import com.metrolist.shared.ui.utils.toPolygonShape
 import com.metrolist.shared.ui.utils.verticalScrollWithDrag
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.pluralStringResource
 import kotlin.time.Duration.Companion.milliseconds
 import androidx.compose.ui.window.Popup as PlatformPopup
 
@@ -258,6 +267,7 @@ internal fun AccountMenuContent(
                 accountName = accountName,
                 accountSubtitle = accountSubtitle,
                 accountImageUrl = accountImageUrl,
+                profileSheet = useWeBossProfile,
                 onClick = {
                     onDismiss(if (isSignedIn) onNavigateToSettings else onSignIn)
                 },
@@ -273,7 +283,7 @@ internal fun AccountMenuContent(
     val tokenRow: @Composable () -> Unit = {
             val tokenInteraction = remember { MutableInteractionSource() }
             val tokenPressed by tokenInteraction.collectIsPressedAsState()
-            val tokenShape = segmentedGroupShape(isFirst = false, isLast = true, pressed = tokenPressed)
+            val tokenShape = if (useWeBossProfile) CircleShape else segmentedGroupShape(isFirst = false, isLast = true, pressed = tokenPressed)
             Row(
                 modifier =
                     Modifier
@@ -281,7 +291,7 @@ internal fun AccountMenuContent(
                         .heightIn(min = 48.dp)
                         .then(focusModifier(tokenShape))
                         .clip(tokenShape)
-                        .background(colorScheme.surfaceContainer)
+                        .then(if (useWeBossProfile) Modifier.border(1.dp, Color(0xFF343434), tokenShape) else Modifier.background(colorScheme.surfaceContainer))
                         .clickable(interactionSource = tokenInteraction, indication = ripple(), role = Role.Button) {
                             onDismiss(onTokenLogin)
                         }.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -298,9 +308,11 @@ internal fun AccountMenuContent(
                     stringResource(
                         if (isSignedIn) Res.string.account_login_with_token_hint else Res.string.account_login_with_token,
                     ),
+                    modifier = if (useWeBossProfile) Modifier.weight(1f) else Modifier,
                     style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
+                    color = if (useWeBossProfile) Color(0xFFBDBDBD) else colorScheme.onSurfaceVariant,
                 )
+                if (useWeBossProfile) Icon(MetrolistIcons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = Color(0xFFBDBDBD))
             }
     }
 
@@ -317,18 +329,34 @@ internal fun AccountMenuContent(
                 }
             }
             hero()
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                if (statisticsVisible && onNavigateToStatistics != null) {
-                    WeBossProfileTile(MetrolistIcons.Filled.SsidChart, stringResource(Res.string.statistics), Modifier.weight(1f)) {
-                        onDismiss(onNavigateToStatistics)
-                    }
-                }
+            if (statisticsVisible && onNavigateToStatistics != null) {
+                WeBossProfileTile(
+                    MetrolistIcons.Filled.SsidChart,
+                    stringResource(Res.string.statistics),
+                    Modifier.fillMaxWidth(),
+                    subtitle = stringResource(Res.string.profile_performance),
+                ) { onDismiss(onNavigateToStatistics) }
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (showIntegrations) {
-                    WeBossProfileTile(MetrolistIcons.Outlined.Api, stringResource(Res.string.integrations), Modifier.weight(1f)) {
+                    val settings = Settings.shared
+                    val lastFm by ScrobbleSessions.lastFmAccount.collectAsState()
+                    val listenBrainz by ScrobbleSessions.listenBrainzAccount.collectAsState()
+                    val active = listOf(
+                        settings.lastFmEnabled && lastFm != null && !settings.lastFmSessionExpired,
+                        settings.listenBrainzEnabled && listenBrainz != null,
+                        settings.listenTogetherEnabled && settings.listenTogetherUsername.isNotBlank(),
+                    ).count { it }
+                    WeBossProfileTile(
+                        MetrolistIcons.Outlined.Api,
+                        stringResource(Res.string.integrations),
+                        Modifier.weight(1.8f),
+                        badge = pluralStringResource(Res.plurals.profile_active_integrations, active, active),
+                    ) {
                         onDismiss(onNavigateToIntegrations)
                     }
                 }
-                WeBossProfileTile(MetrolistIcons.Outlined.Settings, stringResource(Res.string.settings), Modifier.weight(1f)) {
+                WeBossProfileTile(MetrolistIcons.Outlined.Settings, stringResource(Res.string.profile_settings), Modifier.weight(1f)) {
                     onDismiss(onNavigateToSettings)
                 }
             }
@@ -417,7 +445,7 @@ internal fun AccountMenuContent(
                 stringResource(Res.string.account_menu_title, BuildConfig.APP_VERSION),
                 modifier = Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) { showLicenseDialog = true }.padding(12.dp),
                 style = MaterialTheme.typography.labelLarge,
-                color = colorScheme.primary,
+                color = if (useWeBossProfile) Color(0xFFBDBDBD) else colorScheme.primary,
                 textAlign = TextAlign.Center,
             )
         }
@@ -467,24 +495,48 @@ internal fun AccountMenuContent(
 }
 
 @Composable
-private fun WeBossProfileTile(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
+private fun WeBossProfileTile(
+    icon: ImageVector,
+    label: String,
+    modifier: Modifier,
+    subtitle: String? = null,
+    badge: String? = null,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
         modifier = modifier,
-        shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF141414),
+        shape = CircleShape,
+        color = Color.Transparent,
         contentColor = Color.White,
-        border = BorderStroke(1.dp, Color(0xFF535353)),
+        border = BorderStroke(1.dp, Color(0xFF343434)),
     ) {
-        Column(
-            Modifier.heightIn(min = 88.dp).padding(horizontal = 4.dp, vertical = 10.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        Row(
+            Modifier.heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(icon, contentDescription = null, modifier = Modifier.size(26.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
+            Icon(icon, contentDescription = null, modifier = Modifier.size(22.dp))
+            Column(Modifier.weight(1f, fill = false)) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (subtitle != null) {
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = Color(0xFFBDBDBD))
+                }
+            }
+            badge?.let { ProfileBadge(it) }
         }
     }
+}
+
+@Composable
+private fun ProfileBadge(label: String) {
+    Text(
+        label,
+        modifier = Modifier.background(Color(0xFF222222), CircleShape).padding(horizontal = 7.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.labelSmall,
+        color = Color(0xFFBDBDBD),
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -534,6 +586,7 @@ private fun AccountMenuHero(
     accountName: String?,
     accountSubtitle: String?,
     accountImageUrl: String?,
+    profileSheet: Boolean,
     onClick: () -> Unit,
     onAvatarClick: () -> Unit,
     onLogout: () -> Unit,
@@ -571,9 +624,14 @@ private fun AccountMenuHero(
                 .fillMaxWidth()
                 .then(focusModifier(heroShape))
                 .clip(heroShape)
-                .background(colorScheme.surfaceContainer)
+                .background(if (profileSheet) Color.Transparent else colorScheme.surfaceContainer)
                 .clickable(interactionSource = interactionSource, indication = ripple(), onClick = onClick)
-                .padding(start = 16.dp, top = 16.dp, bottom = 16.dp, end = if (isSignedIn) 4.dp else 16.dp),
+                .padding(
+                    start = if (profileSheet) 0.dp else 16.dp,
+                    top = if (profileSheet) 12.dp else 16.dp,
+                    bottom = if (profileSheet) 12.dp else 16.dp,
+                    end = if (isSignedIn) 4.dp else 16.dp,
+                ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
@@ -594,13 +652,15 @@ private fun AccountMenuHero(
                     },
             contentAlignment = Alignment.Center,
         ) {
-            Box(Modifier.fillMaxSize().clip(avatarShape).background(colorScheme.primary))
+            Box(Modifier.fillMaxSize().clip(avatarShape).background(if (profileSheet) Color(0xFF9C37A6) else colorScheme.primary))
             if (isSignedIn && !accountImageUrl.isNullOrBlank()) {
                 AsyncImage(
                     url = accountImageUrl,
                     modifier = Modifier.size(56.dp).clip(avatarShape),
                     shape = avatarShape,
                 )
+            } else if (profileSheet && isSignedIn) {
+                Text(title.take(1).uppercase(), color = Color.White, style = MaterialTheme.typography.headlineMedium)
             } else {
                 Icon(
                     MetrolistIcons.Outlined.AccountCircle,
@@ -609,8 +669,9 @@ private fun AccountMenuHero(
                     modifier = Modifier.size(32.dp),
                 )
             }
+            if (profileSheet) Box(Modifier.fillMaxSize().border(3.dp, Color.White, avatarShape))
         }
-        Spacer(Modifier.width(16.dp))
+        Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
@@ -620,14 +681,20 @@ private fun AccountMenuHero(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            subtitle?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (subtitle != null || (profileSheet && isSignedIn)) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    subtitle?.let {
+                        Text(
+                            it,
+                            modifier = Modifier.weight(1f, fill = false),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (profileSheet) Color(0xFFBDBDBD) else colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (profileSheet && isSignedIn) ProfileBadge(stringResource(Res.string.profile_your_account))
+                }
             }
         }
         if (isSignedIn) {
@@ -635,7 +702,7 @@ private fun AccountMenuHero(
                 onClick = onLogout,
                 enabled = !isLoggingOut,
                 modifier = Modifier.size(48.dp).then(focusModifier(CircleShape)).navigationPopupSource(),
-                colors = IconButtonDefaults.iconButtonColors(contentColor = colorScheme.error),
+                colors = IconButtonDefaults.iconButtonColors(contentColor = if (profileSheet) Color(0xFFBDBDBD) else colorScheme.error),
                 shapes = IconButtonDefaults.shapes(),
             ) {
                 Icon(

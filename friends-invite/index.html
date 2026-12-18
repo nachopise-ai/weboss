@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Invitación de WeBoss</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/config.js"></script>
+  <script defer src="/invite.js"></script>
+</head>
+<body>
+  <main>
+    <p class="brand">WeBoss</p>
+    <h1 id="title">Invitación de amistad</h1>
+    <section id="invitation" hidden aria-labelledby="title">
+      <p id="description">Abre la invitación en WeBoss o introduce este ID en Amigos.</p>
+      <output id="friend-id" aria-label="ID de amigo"></output>
+      <div class="actions">
+        <a class="button primary" id="open">Abrir WeBoss</a>
+        <button class="button" id="copy" type="button">Copiar ID</button>
+      </div>
+      <p id="status" role="status"></p>
+    </section>
+    <p id="invalid" hidden>El enlace de invitación no es válido. Pide a tu amigo que te envíe su ID.</p>
+    <noscript>Activa JavaScript para ver el ID de esta invitación.</noscript>
+  </main>
+</body>
+</html>

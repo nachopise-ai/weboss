@@ -1,19 +1,36 @@
-create table friends_private.access_requests (
+create table if not exists friends_private.access_requests (
     user_id uuid primary key references auth.users(id) on delete cascade,
     requested_at timestamptz not null default now(),
     state text not null default 'pending' check (state in ('pending', 'approved', 'rejected', 'admitted')),
-    code_hash bytea unique,
+    code_hash bytea,
     expires_at timestamptz,
     attempts int not null default 0 check (attempts between 0 and 5),
     check ((state = 'approved' and code_hash is not null and expires_at is not null)
         or (state <> 'approved' and code_hash is null and expires_at is null))
 );
 
+-- An earlier deployment used a rolling attempt window and longer codes.
+-- Keep admitted accounts and let the administrator issue new codes for any outstanding approvals.
+do $$
+begin
+    if to_regclass('friends_private.access_requests_code_hash_key') is null and exists (
+        select 1 from information_schema.columns
+        where table_schema = 'friends_private' and table_name = 'access_requests'
+          and column_name = 'attempt_window'
+    ) then
+        update friends_private.access_requests
+        set state = 'pending', code_hash = null, expires_at = null, attempts = 0
+        where state = 'approved';
+    end if;
+end
+$$;
+create unique index if not exists access_requests_code_hash_key on friends_private.access_requests (code_hash);
+
 alter table friends_private.access_requests enable row level security;
 revoke all on friends_private.access_requests
     from public, anon, authenticated, service_role;
 
-create function friends_private.access_list()
+create or replace function friends_private.access_list()
 returns jsonb
 language sql stable set search_path = ''
 as $$
@@ -30,7 +47,7 @@ as $$
     join auth.users u on u.id = r.user_id
 $$;
 
-create function friends_private.access_decide(target_user uuid, approve boolean)
+create or replace function friends_private.access_decide(target_user uuid, approve boolean)
 returns jsonb
 language plpgsql set search_path = ''
 as $$
@@ -79,7 +96,7 @@ begin
 end
 $$;
 
-create function friends_private.access_redeem(actor uuid, supplied_code text)
+create or replace function friends_private.access_redeem(actor uuid, supplied_code text)
 returns jsonb
 language plpgsql set search_path = ''
 as $$
@@ -118,7 +135,13 @@ begin
 end
 $$;
 
-alter function friends_private.monitored_action(text, jsonb) rename to monitored_admitted_action;
+do $$
+begin
+    if to_regprocedure('friends_private.monitored_action(text,jsonb)') is not null then
+        alter function friends_private.monitored_action(text, jsonb) rename to monitored_admitted_action;
+    end if;
+end
+$$;
 
 create or replace function public.friends_action(action text, payload jsonb default '{}'::jsonb)
 returns jsonb

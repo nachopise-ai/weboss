@@ -5958,4 +5958,26 @@
         <item quantity="other">%1$d active</item>
     </plurals>
     <string name="profile_settings">Settings</string>
+    <string name="friends_access_admin">Access requests</string>
+    <string name="friends_access_pending">Waiting for approval.</string>
+    <string name="friends_access_approved">Approved. Enter the code provided by the administrator.</string>
+    <string name="friends_access_expired">The code expired. Ask the administrator for a new code.</string>
+    <string name="friends_access_rejected">Your access request was declined.</string>
+    <string name="friends_access_admitted">Access granted</string>
+    <string name="friends_access_intro">Request access to use Friends with this Google account.</string>
+    <string name="friends_access_request">Request access</string>
+    <string name="friends_access_check">Check status</string>
+    <string name="friends_access_code">6-digit access code</string>
+    <string name="friends_access_redeem">Activate access</string>
+    <string name="friends_access_invalid">The code is invalid or has expired. Check your request status.</string>
+    <string name="friends_access_slow_down">Too many attempts. Try again later.</string>
+    <string name="friends_access_empty">There are no access requests.</string>
+    <string name="friends_access_approve">Approve and generate code</string>
+    <string name="friends_access_reissue">Generate new code</string>
+    <string name="friends_access_expires">Expires %1$s</string>
+    <string name="friends_access_copy">Copy code</string>
+    <string name="friends_access_admin_pending">Pending</string>
+    <string name="friends_access_admin_approved">Approved</string>
+    <string name="friends_access_admin_expired">Code expired</string>
+    <string name="friends_access_admin_rejected">Declined</string>
 </resources>

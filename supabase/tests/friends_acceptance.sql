@@ -6,6 +6,12 @@ insert into auth.users (id) values
     ('92000000-0000-0000-0000-000000000001'),
     ('92000000-0000-0000-0000-000000000002'),
     ('92000000-0000-0000-0000-000000000003');
+insert into friends_private.access_requests (user_id, state)
+select id, 'admitted' from auth.users where id in (
+    '92000000-0000-0000-0000-000000000001',
+    '92000000-0000-0000-0000-000000000002',
+    '92000000-0000-0000-0000-000000000003'
+);
 
 set local role authenticated;
 

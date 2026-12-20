@@ -1,5 +1,31 @@
 # WeBoss Friends release setup
 
+## Access requests
+
+Users open Friends, sign in with Google and select **Request access**. The
+administrator reviews requests under **Acceso a Amigos** in WeBoss Admin on
+Windows. Existing Friends profiles and their data are preserved. Their owners
+also request access when the gate is activated.
+
+Approving a request shows a six-digit code in WeBoss Admin for the administrator
+to send manually. The code is tied to the requesting Google account and is
+consumed when redeemed. It expires after 48 hours or five failed attempts.
+Regeneration invalidates the previous code. The administrator can also revoke
+access after redemption. The gate controls the Friends service only.
+
+### Database rollout
+
+1. Run the access migration and its [acceptance tests](../supabase/tests/friends_access_acceptance.sql)
+   on a test database.
+2. Coordinate activation with distribution of the compatible APK. Older APKs
+   lack the entry field, and the new APK expects the access migration.
+3. Verify that the live project has the preceding Friends migrations. Apply
+   the access migration in one transaction and verify a request, approval and
+   redemption on Android, including with an existing profile.
+
+WeBoss Admin uses the existing Supabase Management API connection and requires
+SQL access. Code issuance is available through the private database functions.
+
 ## Shared playlists
 
 Friends can publish selected playlists from their profile settings. Visibility starts disabled and applies only to accepted friends. Hiding them revokes remote access immediately. A published playlist is a snapshot. Publish it again after editing to replace the snapshot. It contains playable YouTube track references and display names. Local files and personal uploads are excluded.

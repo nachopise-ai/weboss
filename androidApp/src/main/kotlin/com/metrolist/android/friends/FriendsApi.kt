@@ -85,6 +85,9 @@ data class FriendsWrapped(
 )
 
 @Serializable
+internal data class FriendsAccess(val state: String)
+
+@Serializable
 private data class FriendsSession(
     @SerialName("access_token") val accessToken: String,
     @SerialName("refresh_token") val refreshToken: String,

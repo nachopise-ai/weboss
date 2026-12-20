@@ -79,6 +79,8 @@ import com.metrolist.android.utils.startActivitySafely
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.copied
 import com.metrolist.shared.generated.resources.friends_title
+import com.metrolist.shared.generated.resources.friends_access_invalid
+import com.metrolist.shared.generated.resources.friends_access_expired
 import com.metrolist.shared.generated.resources.profile
 import com.metrolist.shared.generated.resources.playlists
 import com.metrolist.shared.generated.resources.friends_playlist_settings
@@ -219,6 +221,8 @@ fun FriendsScreen(
                     Text(stringResource(Res.string.friends_sign_in))
                 }
             }
+
+            friends.access?.state?.let { it != "admitted" } == true -> FriendsAccessGate(friends)
 
             overview == null -> {
                 if (!friends.busy && friends.error == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -375,6 +379,8 @@ fun FriendsScreen(
 private fun FriendsFeedback(friends: FriendsController) {
     friends.error?.let { code ->
         val text = when (code) {
+            "invalid_code" -> Res.string.friends_access_invalid
+            "rate_limited" -> Res.string.friends_access_expired
             "friend_not_found", "profile_not_found" -> Res.string.friends_error_not_found
             "room_unavailable", "room_expired", "room_server_mismatch" -> Res.string.friends_room_unavailable
             else -> Res.string.friends_error

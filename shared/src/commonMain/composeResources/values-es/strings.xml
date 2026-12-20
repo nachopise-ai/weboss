@@ -2747,4 +2747,26 @@
         <item quantity="other">%1$d activas</item>
     </plurals>
     <string name="profile_settings">Ajustes</string>
+    <string name="friends_access_admin">Solicitudes de acceso</string>
+    <string name="friends_access_pending">Tu solicitud está pendiente de aprobación.</string>
+    <string name="friends_access_approved">Solicitud aprobada. Introduce el código que te facilite el administrador.</string>
+    <string name="friends_access_expired">El código ha caducado. Pide uno nuevo al administrador.</string>
+    <string name="friends_access_rejected">Tu solicitud de acceso ha sido rechazada.</string>
+    <string name="friends_access_admitted">Acceso concedido</string>
+    <string name="friends_access_intro">Solicita acceso a Amigos con esta cuenta de Google.</string>
+    <string name="friends_access_request">Solicitar acceso</string>
+    <string name="friends_access_check">Consultar estado</string>
+    <string name="friends_access_code">Código de acceso de un solo uso</string>
+    <string name="friends_access_redeem">Activar acceso</string>
+    <string name="friends_access_invalid">El código es incorrecto o ha caducado. Consulta el estado de tu solicitud.</string>
+    <string name="friends_access_slow_down">Demasiados intentos. Vuelve a intentarlo más tarde.</string>
+    <string name="friends_access_empty">No hay solicitudes de acceso.</string>
+    <string name="friends_access_approve">Aprobar y generar código</string>
+    <string name="friends_access_reissue">Generar nuevo código</string>
+    <string name="friends_access_expires">Caduca el %1$s</string>
+    <string name="friends_access_copy">Copiar código</string>
+    <string name="friends_access_admin_pending">Pendiente</string>
+    <string name="friends_access_admin_approved">Aprobada</string>
+    <string name="friends_access_admin_expired">Código caducado</string>
+    <string name="friends_access_admin_rejected">Rechazada</string>
 </resources>

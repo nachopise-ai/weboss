@@ -2,6 +2,12 @@ insert into auth.users (id) values
     ('95000000-0000-0000-0000-000000000001'),
     ('95000000-0000-0000-0000-000000000002'),
     ('95000000-0000-0000-0000-000000000003');
+insert into friends_private.access_requests (user_id, state)
+select id, 'admitted' from auth.users where id in (
+    '95000000-0000-0000-0000-000000000001',
+    '95000000-0000-0000-0000-000000000002',
+    '95000000-0000-0000-0000-000000000003'
+);
 set local role authenticated;
 do $$
 declare

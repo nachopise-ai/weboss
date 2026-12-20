@@ -42,6 +42,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -101,6 +102,9 @@ class FriendsController internal constructor(
     var overviewStale by mutableStateOf(false)
         private set
 
+    internal var access by mutableStateOf<FriendsAccess?>(null)
+        private set
+
     private var account: String? = null
     private var viewedId: String? = null
     private var requestSerial = 0L
@@ -112,6 +116,9 @@ class FriendsController internal constructor(
         avatarCache.evictAll()
         sessionActive = id != null
         overview = null
+        access = null
+        error = null
+        ++requestSerial
         overviewStale = false
         foundProfile = null
         clearWrapped()
@@ -138,16 +145,40 @@ class FriendsController internal constructor(
         onAccountChanged(null)
     }
 
-    fun refresh() = perform { refreshOverview() }
+    fun refresh() = perform { refreshOverview(checkAccess = true) }
+
+    internal fun requestAccess() = perform {
+        val current = account ?: return@perform
+        api.action("access_request", asAccount = current)
+        if (current == account) refreshOverview(checkAccess = true)
+    }
+
+    internal fun redeemAccessCode(code: String) = perform {
+        val current = account ?: return@perform
+        val result = api.action("access_redeem", buildJsonObject { put("code", code.trim()) }, current)
+        if (current != account) return@perform
+        val reason = result.jsonObject["error"]?.jsonPrimitive?.contentOrNull
+        if (reason != null) throw FriendsFailure(reason)
+        refreshOverview(checkAccess = true)
+    }
 
     internal suspend fun refreshInForeground() {
-        if (busy || account == null) return
+        val current = account ?: return
+        if (busy) return
+        val awaitingInitialData = access == null || (access?.state == "admitted" && overview == null)
+        val previousError = error
+        val serial = requestSerial + 1
         try {
             refreshOverview()
+            if (current == account && serial == requestSerial && !busy && awaitingInitialData && error == previousError) {
+                error = null
+            }
         } catch (failure: CancellationException) {
             throw failure
-        } catch (_: Exception) {
+        } catch (failure: Exception) {
+            if (current != account || serial != requestSerial || busy) return
             overviewStale = true
+            if (awaitingInitialData) error = (failure as? FriendsFailure)?.reason ?: "friends_request_failed"
         }
     }
 
@@ -355,9 +386,33 @@ class FriendsController internal constructor(
         }
     }
 
-    private suspend fun refreshOverview() {
+    private suspend fun refreshOverview(checkAccess: Boolean = false) {
+        try {
+            loadOverview(checkAccess)
+        } catch (failure: FriendsFailure) {
+            if (!checkAccess && failure.reason == "friends_access_required") loadOverview(checkAccess = true)
+            else throw failure
+        }
+    }
+
+    private suspend fun loadOverview(checkAccess: Boolean) {
         val current = account ?: return
         val serial = ++requestSerial
+        val currentAccess = if (checkAccess || access?.state != "admitted") {
+            val result = api.action("access_status", asAccount = current)
+            friendsJson.decodeFromJsonElement(FriendsAccess.serializer(), result)
+        } else {
+            access ?: return
+        }
+        if (current != account || serial != requestSerial) return
+        access = currentAccess
+        if (currentAccess.state != "admitted") {
+            overview = null
+            overviewStale = false
+            foundProfile = null
+            clearWrapped()
+            return
+        }
         val result = api.action("overview", asAccount = current)
         if (current != account || serial != requestSerial) return
         val latest = friendsJson.decodeFromJsonElement(FriendsOverview.serializer(), result)

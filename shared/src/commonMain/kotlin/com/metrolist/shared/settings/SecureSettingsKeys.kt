@@ -19,6 +19,7 @@ internal val secureSettingsKeys =
         "listenBrainzToken",
         "lyricsAiApiKey",
         "lyricsAiApiKeys",
+        "djGeminiApiKeys",
         LyricsOpenRouterOAuthKey,
         LyricsOpenRouterOAuthSessionKey,
         "lyricsDeepLApiKey",

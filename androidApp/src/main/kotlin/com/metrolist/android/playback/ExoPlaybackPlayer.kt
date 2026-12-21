@@ -371,6 +371,7 @@ class ExoPlaybackPlayer(
     private val isVideoTransitionPending: () -> Boolean = { false },
     private val isCasting: () -> Boolean = { false },
     private val sabrPlaybackCache: SabrPlaybackCache = SabrPlaybackCache(),
+    private val isDjMix: () -> Boolean = { false },
 ) : AndroidPlaybackPlayer {
     private val context = context.applicationContext
     private val powerManager = this.context.getSystemService(PowerManager::class.java)
@@ -654,6 +655,7 @@ class ExoPlaybackPlayer(
 
     private var sleepTimerGain = 1f
     private var transitionGain = 1f
+    private var djMusicGain = 1f
     private var nextTransitionGain = 0f
 
     private val _currentSong = MutableStateFlow<SongItem?>(null)
@@ -1738,8 +1740,8 @@ class ExoPlaybackPlayer(
             if (startPaused && positionMs == 0L && !resource.hasVideo && !resource.isLive &&
                 currentResource?.hasVideo == false && currentResource?.isLive == false &&
                 (
-                    !Settings.shared.crossfadeEnabled ||
-                        (Settings.shared.crossfadeGapless && songsShareAlbum(queue.currentSong(), queue.peekNext()))
+                    !isDjMix() && (!Settings.shared.crossfadeEnabled ||
+                        (Settings.shared.crossfadeGapless && songsShareAlbum(queue.currentSong(), queue.peekNext())))
                 )
             ) {
                 return@withContext try {
@@ -2092,6 +2094,13 @@ class ExoPlaybackPlayer(
         applyPlaybackGains()
     }
 
+    override fun setDjMusicDucking(ducked: Boolean) {
+        val gain = if (ducked) 0.28f else 1f
+        if (djMusicGain == gain) return
+        djMusicGain = gain
+        applyPlaybackGains()
+    }
+
     private fun applyPlaybackGains() {
         normalizationProcessors[exo]?.let {
             it.resource = currentResource
@@ -2107,14 +2116,14 @@ class ExoPlaybackPlayer(
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
                 sleepTimerGain,
-                transitionGain,
+                transitionGain * djMusicGain,
             )
         nextPlayer?.let { player ->
             player.volume =
                 playbackOutputGain(
                     effectivePlaybackVolume(_volume.value, audioOutputEnabled),
                     sleepTimerGain,
-                    nextTransitionGain,
+                    nextTransitionGain * djMusicGain,
                 )
         }
     }

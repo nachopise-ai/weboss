@@ -2769,4 +2769,17 @@
     <string name="friends_access_admin_approved">Aprobada</string>
     <string name="friends_access_admin_expired">Código caducado</string>
     <string name="friends_access_admin_rejected">Rechazada</string>
+    <string name="dj_get">Consigue tu DJ</string>
+    <string name="dj_cloud_queue">DJ · Gemini Flash-Lite</string>
+    <string name="dj_cloud_connected">Gemini personal conectado</string>
+    <string name="dj_cloud_disconnect">Desconectar Gemini</string>
+    <string name="dj_cloud_clipboard">Conectar mi clave del plan gratis</string>
+    <string name="dj_cloud_studio">En Google AI Studio, copia la clave de un proyecto del plan gratuito que tenga la facturación desactivada. Vuelve aquí y toca el logo de WeBoss. Gemini usa la cuota de tu proyecto.</string>
+    <string name="dj_cloud_open_failed">No se pudo abrir Google AI Studio. Vuelve a intentarlo para configurar tu DJ.</string>
+    <string name="dj_cloud_login">Inicia sesión en WeBoss para conectar tu clave de Gemini.</string>
+    <string name="dj_cloud_checking">Comprobando tu clave de Gemini…</string>
+    <string name="dj_cloud_missing_key">Copia primero la clave de tu proyecto gratuito en Google AI Studio.</string>
+    <string name="dj_cloud_invalid">Google ha rechazado la clave. Revísala o espera un minuto si acabas de crearla.</string>
+    <string name="dj_cloud_connection_failed">No se ha podido comprobar la clave. Vuelve a intentarlo en un momento.</string>
+    <string name="dj_cloud_local_fallback">Gemini no ha respondido. WeBoss está preparando la mezcla en tu móvil.</string>
 </resources>

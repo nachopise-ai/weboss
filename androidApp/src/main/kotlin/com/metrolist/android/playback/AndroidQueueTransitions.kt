@@ -51,6 +51,7 @@ internal class AndroidQueueTransitions(
     private val onPreloadFailure: suspend (PlaybackResource, SongItem, Boolean, Throwable) -> Unit,
     private val onAdvance: suspend () -> Unit,
     private val episodeResumePosition: suspend (SongItem, Long) -> Long,
+    private val isDjMix: () -> Boolean = { false },
 ) {
     companion object {
         private const val TAG = "MusicService"
@@ -134,14 +135,16 @@ internal class AndroidQueueTransitions(
                     )?.let(songs::getOrNull)
                         ?: return@collect
                 val current = player.currentSong.value
+                val djMix = isDjMix()
+                val crossfadeEnabled = djMix || Settings.shared.crossfadeEnabled
                 val isGapless =
-                    Settings.shared.crossfadeGapless && songsShareAlbum(current, next)
+                    !djMix && Settings.shared.crossfadeGapless && songsShareAlbum(current, next)
                 val crossfadeDurationMs =
                     playbackCrossfadeDurationMs(
-                        enabled = Settings.shared.crossfadeEnabled,
-                        preserveSameAlbumGapless = Settings.shared.crossfadeGapless,
+                        enabled = crossfadeEnabled,
+                        preserveSameAlbumGapless = !djMix && Settings.shared.crossfadeGapless,
                         sameAlbum = isGapless,
-                        configuredDurationMs = (Settings.shared.crossfadeDuration * 1_000f).toLong().coerceAtLeast(1_000L),
+                        configuredDurationMs = if (djMix) 3_000L else (Settings.shared.crossfadeDuration * 1_000f).toLong().coerceAtLeast(1_000L),
                         outgoingDurationMs = duration,
                         incomingDurationMs = next.duration?.times(1_000L) ?: duration,
                     )
@@ -151,7 +154,7 @@ internal class AndroidQueueTransitions(
                         durationMs = duration,
                         crossfadeDurationMs = crossfadeDurationMs,
                         isPlaying = isPlaying,
-                        crossfadeEnabled = Settings.shared.crossfadeEnabled,
+                        crossfadeEnabled = crossfadeEnabled,
                         isCrossfading = isCrossfading,
                         repeatMode = queue.repeatMode.value,
                         isGapless = isGapless,

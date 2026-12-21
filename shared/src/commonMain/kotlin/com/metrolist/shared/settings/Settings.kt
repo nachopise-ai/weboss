@@ -569,6 +569,7 @@ class Settings(
     var lyricsOpenRouterOAuthSession by preference(LyricsOpenRouterOAuthSessionKey, "")
 
     var lyricsAiApiKeys by preference("")
+    var djGeminiApiKeys by preference("")
 
     fun lyricsAiApiKeyFor(provider: String): String =
         lyricsAiApiKeys
@@ -1456,6 +1457,7 @@ class Settings(
                     "spotifySession",
                     LyricsOpenRouterOAuthSessionKey,
                     DiscordPendingAuthSessionKey,
+                    "djGeminiApiKeys",
                 )
         private val nonPortableKeys =
             secureSettingsKeys +

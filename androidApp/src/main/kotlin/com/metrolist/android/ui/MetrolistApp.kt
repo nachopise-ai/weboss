@@ -175,6 +175,7 @@ import com.metrolist.android.locale.AppLocale
 import com.metrolist.android.playback.AndroidPlaybackController
 import com.metrolist.android.playback.ListenTogetherPlaybackRequest
 import com.metrolist.android.playback.LocalPlayerConnection
+import com.metrolist.android.dj.DjDialog
 import com.metrolist.android.playback.PlaybackSnackbarEvents
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.playback.SongDownloadManager
@@ -274,6 +275,7 @@ import com.metrolist.shared.generated.resources.downloads
 import com.metrolist.shared.generated.resources.error
 import com.metrolist.shared.generated.resources.filter_library
 import com.metrolist.shared.generated.resources.friends_title
+import com.metrolist.shared.generated.resources.dj_title
 import com.metrolist.shared.generated.resources.home
 import com.metrolist.shared.generated.resources.lastfm_session_expired_description
 import com.metrolist.shared.generated.resources.lastfm_session_expired_title
@@ -589,6 +591,7 @@ fun MetrolistApp(
         var pendingRoomCode by rememberSaveable { mutableStateOf<String?>(null) }
         var pendingFriendInvite by rememberSaveable { mutableStateOf<String?>(null) }
         var friendsPanelOpen by rememberSaveable { mutableStateOf(false) }
+        var djDialogOpen by rememberSaveable { mutableStateOf(false) }
         var pendingPlaylistInvite by remember { mutableStateOf<String?>(null) }
         pendingPlaylistInvite?.let { url ->
             PlaylistCollaborationDialog(
@@ -990,6 +993,15 @@ fun MetrolistApp(
             LocalMouseScrollFactors provides rememberMouseScrollFactors(),
             LocalPlaylistAdder provides addToPlaylist,
         ) {
+            if (djDialogOpen) {
+                val account = if (authManager.isLoggedIn) {
+                    authManager.accountEmail.trim().lowercase().takeIf(String::isNotEmpty)
+                        ?: authManager.dataSyncId.takeIf(String::isNotBlank)?.let { "youtube:$it" }
+                } else null
+                key(account) {
+                    DjDialog(database, playerConnection, account) { djDialogOpen = false }
+                }
+            }
             if (friendsPanelOpen) {
                 FriendsSidePanel(
                     invitedFriendId = pendingFriendInvite,
@@ -1579,6 +1591,18 @@ fun MetrolistApp(
                                                         emptyList()
                                                     }
                                                 val topBarActions: @Composable RowScope.() -> Unit = {
+                                                    if (navigationState.topLevelRoute == Screen.Home && !isAndroidTv) {
+                                                        TopBarIconButton(
+                                                            floating = useFloatingTopBar,
+                                                            onClick = { djDialogOpen = true },
+                                                        ) {
+                                                            Icon(
+                                                                MetrolistIcons.Outlined.Headphones,
+                                                                contentDescription = stringResource(Res.string.dj_title),
+                                                                modifier = Modifier.size(24.dp),
+                                                            )
+                                                        }
+                                                    }
                                                     if (navigationState.topLevelRoute in setOf(Screen.Home, Screen.Library)) {
                                                         TopBarIconButton(
                                                             floating = useFloatingTopBar,

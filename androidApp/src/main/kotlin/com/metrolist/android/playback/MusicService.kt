@@ -57,6 +57,7 @@ import com.metrolist.android.cast.AndroidMdnsCastDiscovery
 import com.metrolist.android.constants.MediaSessionConstants
 import com.metrolist.android.data.PlayHistoryRepository
 import com.metrolist.android.deviceconnect.AndroidDeviceConnect
+import com.metrolist.android.dj.DjAnnouncer
 import com.metrolist.android.listentogether.AndroidListenTogetherManager
 import com.metrolist.android.models.PersistPlayerState
 import com.metrolist.android.models.PlaybackPersistenceWriter
@@ -424,6 +425,9 @@ class MusicService :
 
     private lateinit var queueCoordinator: AndroidQueueCoordinator
     private lateinit var transitions: AndroidQueueTransitions
+    private var djSession: Long? = null
+    private var djAnnouncements: Job? = null
+    private var djAnnouncer: DjAnnouncer? = null
     internal val crossfadeState: StateFlow<AndroidCrossfadeState?> get() = transitions.crossfadeState
     private val _repeatMode = MutableStateFlow(Player.REPEAT_MODE_OFF)
     val repeatMode: StateFlow<Int> = _repeatMode.asStateFlow()
@@ -615,6 +619,7 @@ class MusicService :
                 isVideoTransitionPending = { ::videoMode.isInitialized && videoMode.isVideoModeResolving.value },
                 isCasting = { castManager.state.value.isConnected },
                 sabrPlaybackCache = audioCacheManager.sabrPlaybackCache,
+                isDjMix = ::hasActiveDj,
             )
         restorePlaybackParameters()
         queueCoordinator =
@@ -626,6 +631,7 @@ class MusicService :
                 _shuffleModeEnabled = _shuffleModeEnabled,
                 onSave = ::savePlaybackState,
                 onSessionReset = {
+                    endDj()
                     streamRecoveryVideoId = null
                     streamRecoveryBudget = null
                 },
@@ -655,6 +661,7 @@ class MusicService :
                     )
                 },
                 onAdvance = { advanceQueueAfterCurrent() },
+                isDjMix = ::hasActiveDj,
             )
         queueCoordinator.transitions = transitions
         videoMode =
@@ -3118,6 +3125,48 @@ class MusicService :
         )
     }
 
+    internal fun hasActiveDj(): Boolean =
+        djSession != null && ::queueCoordinator.isInitialized && djSession == queueCoordinator.queueSessionId &&
+            !castManager.state.value.isConnected && !AndroidDeviceConnect.manager.remote.isActive &&
+            AndroidListenTogetherManager.currentManager?.hasActiveOrPendingRoom != true
+
+    internal fun startDj(songs: List<SongItem>, title: String, voice: Boolean): Boolean {
+        if (songs.isEmpty() || castManager.state.value.isConnected || AndroidDeviceConnect.manager.remote.isActive ||
+            AndroidListenTogetherManager.currentManager?.hasActiveOrPendingRoom == true
+        ) return false
+        val before = queueCoordinator.queueSessionId
+        playQueue(songs, queueTitle = title, finite = true, shuffleModeEnabled = false, songsOnly = true)
+        if (queueCoordinator.queueSessionId == before) return false
+        djSession = queueCoordinator.queueSessionId
+        if (voice) {
+            val announcer = DjAnnouncer(this, serviceScope, player::setDjMusicDucking)
+            djAnnouncer = announcer
+            djAnnouncements = serviceScope.launch {
+                var lastIndex = -1
+                combine(player.currentSong, player.currentMediaItemIndex, player.isPlaying, castManager.state) { song, index, playing, cast ->
+                    Triple(song, index, playing && !cast.isConnected)
+                }.collectLatest { (song, index, playing) ->
+                    if (!playing || song == null || !hasActiveDj()) {
+                        announcer.stop()
+                    } else if (index != lastIndex) {
+                        announcer.stop()
+                        lastIndex = index
+                        if (index >= 0 && index % 4 == 0) announcer.announce(song)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    internal fun endDj() {
+        djSession = null
+        djAnnouncements?.cancel()
+        djAnnouncements = null
+        djAnnouncer?.close()
+        djAnnouncer = null
+    }
+
     fun playSongRadio(
         song: SongItem,
         startPositionMs: Long,
@@ -3392,6 +3441,7 @@ class MusicService :
     }
 
     override fun onDestroy() {
+        endDj()
         isDestroying = true
         isRunning = false
         if (::audioManager.isInitialized) audioManager.unregisterAudioDeviceCallback(audioDeviceCallback)

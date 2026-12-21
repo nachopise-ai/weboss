@@ -655,7 +655,6 @@ class ExoPlaybackPlayer(
 
     private var sleepTimerGain = 1f
     private var transitionGain = 1f
-    private var djMusicGain = 1f
     private var nextTransitionGain = 0f
 
     private val _currentSong = MutableStateFlow<SongItem?>(null)
@@ -2094,13 +2093,6 @@ class ExoPlaybackPlayer(
         applyPlaybackGains()
     }
 
-    override fun setDjMusicDucking(ducked: Boolean) {
-        val gain = if (ducked) 0.28f else 1f
-        if (djMusicGain == gain) return
-        djMusicGain = gain
-        applyPlaybackGains()
-    }
-
     private fun applyPlaybackGains() {
         normalizationProcessors[exo]?.let {
             it.resource = currentResource
@@ -2116,14 +2108,14 @@ class ExoPlaybackPlayer(
             playbackOutputGain(
                 effectivePlaybackVolume(_volume.value, audioOutputEnabled),
                 sleepTimerGain,
-                transitionGain * djMusicGain,
+                transitionGain,
             )
         nextPlayer?.let { player ->
             player.volume =
                 playbackOutputGain(
                     effectivePlaybackVolume(_volume.value, audioOutputEnabled),
                     sleepTimerGain,
-                    nextTransitionGain * djMusicGain,
+                    nextTransitionGain,
                 )
         }
     }

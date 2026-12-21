@@ -91,7 +91,6 @@ interface AndroidPlaybackPlayer {
 
     fun setTransitionVolume(level: Float)
 
-    fun setDjMusicDucking(ducked: Boolean) {}
 
     fun setNextVolume(level: Float)
 

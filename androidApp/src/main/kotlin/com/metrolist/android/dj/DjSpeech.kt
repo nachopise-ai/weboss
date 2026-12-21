@@ -57,7 +57,10 @@ internal suspend fun listenForDjRequest(context: Context): DjSpeech {
                 })
                 val speech = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+                    .putExtra(
+                        RecognizerIntent.EXTRA_LANGUAGE,
+                        (context.resources.configuration.locales[0] ?: Locale.getDefault()).toLanguageTag(),
+                    )
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 try {
                     recognizer.startListening(speech)

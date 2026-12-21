@@ -38,12 +38,12 @@ internal object DjGemini {
         }
     }
 
-    suspend fun interpret(key: String, prompt: String): String? {
+    suspend fun interpret(key: String, prompt: String, maxOutputTokens: Int = 96): String? {
         val payload = JSONObject()
             .put("contents", JSONArray().put(JSONObject()
                 .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
             .put("generationConfig", JSONObject()
-                .put("maxOutputTokens", 96)
+                .put("maxOutputTokens", maxOutputTokens)
                 .put("thinkingConfig", JSONObject().put("thinkingLevel", "MINIMAL")))
         val call = Request.Builder()
             .url("$modelUrl:generateContent")

@@ -95,6 +95,7 @@ import com.metrolist.shared.generated.resources.dj_cloud_studio
 import com.metrolist.shared.generated.resources.dj_downloading
 import com.metrolist.shared.generated.resources.dj_enable_gemini
 import com.metrolist.shared.generated.resources.dj_get
+import com.metrolist.shared.generated.resources.dj_history_unmatched
 import com.metrolist.shared.generated.resources.dj_listening
 import com.metrolist.shared.generated.resources.dj_local_playback_only
 import com.metrolist.shared.generated.resources.dj_mood
@@ -212,8 +213,12 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
                     DjModel.Cloud -> cloudTitle
                 }
                 if (mix.songs.isEmpty()) {
-                    error = if (phrase == null) Res.string.dj_no_songs else Res.string.dj_request_unmatched
-                } else if (player.startDj(mix.songs, mixTitle, voice = true)) {
+                    error = when {
+                        mix.historyOnly -> Res.string.dj_history_unmatched
+                        phrase == null -> Res.string.dj_no_songs
+                        else -> Res.string.dj_request_unmatched
+                    }
+                } else if (player.startDj(mix.songs, mixTitle)) {
                     onDismiss()
                 } else {
                     error = Res.string.dj_local_playback_only

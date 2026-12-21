@@ -12,11 +12,19 @@ import com.google.mlkit.genai.prompt.generationConfig
 import com.google.mlkit.genai.prompt.modelConfig
 import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.db.entities.toSongItem
+import com.metrolist.shared.db.historySong
+import com.metrolist.shared.db.hasCompleteStoredSongs
+import com.metrolist.shared.db.visibleHistoryPage
+import com.metrolist.shared.db.wrappedStatisticsSnapshot
+import com.metrolist.shared.model.HistorySortMode
 import com.metrolist.shared.model.SearchFilter
 import com.metrolist.shared.model.SongItem
+import com.metrolist.shared.model.SortDirection
 import com.metrolist.shared.model.isPodcast
+import com.metrolist.shared.model.withDownloadsPlayable
 import com.metrolist.shared.settings.BlockedContent
 import com.metrolist.shared.state.GlobalYouTubeRepository
+import java.util.Calendar
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -33,7 +41,11 @@ internal enum class DjMood(val catalogQuery: String, val description: String) {
 
 internal enum class DjModel { Local, Nano, Cloud }
 
-internal data class DjSession(val songs: List<SongItem>, val model: DjModel = DjModel.Local)
+internal data class DjSession(
+    val songs: List<SongItem>,
+    val model: DjModel = DjModel.Local,
+    val historyOnly: Boolean = false,
+)
 
 internal class DjPlanner(private val database: MusicDatabase) {
     suspend fun modelStatus(): Int = withModel(FeatureStatus.UNAVAILABLE) { _, status -> status }
@@ -49,58 +61,156 @@ internal class DjPlanner(private val database: MusicDatabase) {
     suspend fun prepareRequest(request: String, apiKey: String?, onCloudUnavailable: () -> Unit): DjSession {
         val phrase = request.trim().take(240)
         if (phrase.none(Char::isLetterOrDigit)) return DjSession(emptyList())
-        val prompt = """
-            You plan a music queue using searches, not track IDs. Convert the listener's
-            request below to 1 to 3 short search queries in the requested order, one
-            per line, without numbering, markdown, or prose. Keep genres, artists, eras,
-            and mood changes. Reply NO_MUSIC if the request is unrelated to music playback.
-            Listener request:
-            $phrase
-        """.trimIndent()
-        val cloud = apiKey?.let { DjGemini.interpret(it, prompt) }
-        if (cloud.equals("NO_MUSIC", ignoreCase = true)) return DjSession(emptyList())
-        val cloudQueries = readDjQueries(cloud)
-        if (apiKey != null && cloudQueries == null) onCloudUnavailable()
-        val nano = if (cloudQueries == null) withTimeoutOrNull(8_000) {
-            withModel<String?>(null) { model, status ->
-                if (status != FeatureStatus.AVAILABLE) return@withModel null
-                val input = generateContentRequest(TextPart(prompt)) {
-                    maxOutputTokens = 64
-                    temperature = 0.1f
-                    enableThinking = false
-                }
-                model.generateContent(input).candidates.firstOrNull()?.text?.trim()
+        val mentioned = mentionedDjSources(phrase)
+        if (mentioned == setOf(DjSource.History) && fallbackDjQueries(phrase).size == 1) {
+            readDjHistoryRequest(phrase)?.let {
+                return DjSession(loadHistory(it, if (it.single) 1 else 18), historyOnly = true)
             }
-        } else null
-        if (nano.equals("NO_MUSIC", ignoreCase = true)) return DjSession(emptyList())
-        val nanoQueries = readDjQueries(nano)
-        val steps = cloudQueries ?: nanoQueries ?: fallbackDjQueries(phrase)
+        }
+        directDjStep(phrase, mentioned)?.let { return executePlan(listOf(it), DjModel.Local) }
+
+        val response = apiKey?.let {
+            DjGemini.interpret(it, "$DJ_PLAN_INSTRUCTIONS\nRequest: $phrase", maxOutputTokens = if (mentioned.size >= 3) 144 else 96)
+        }
+        if (response.equals("NONE", ignoreCase = true)) return DjSession(emptyList())
+        val plan = readDjPlan(response, mentioned)
+        if (plan != null) return executePlan(plan, DjModel.Cloud)
+        if (apiKey != null && response == null) onCloudUnavailable()
+        if (mentioned.isNotEmpty()) return DjSession(emptyList(), historyOnly = mentioned == setOf(DjSource.History))
+
+        val queries = fallbackDjQueries(phrase)
+        val limit = when {
+            queries.size > 1 -> 6
+            isSingleDjSong(phrase) -> 1
+            else -> 18
+        }
+        return executePlan(queries.map { DjMusicStep(DjSource.Catalog, limit, query = it) }, DjModel.Local)
+    }
+
+    private suspend fun executePlan(steps: List<DjMusicStep>, model: DjModel): DjSession = coroutineScope {
         val repository = GlobalYouTubeRepository.instance
         val blocked = BlockedContent.snapshot()
-        val results = coroutineScope {
-            steps.map { query ->
-                async {
-                    withTimeoutOrNull(8_000) {
-                        attempt(emptyList<SongItem>()) {
-                            repository.searchFiltered(query, SearchFilter.SONG, recordSearchHistory = false)
-                                .items.filterIsInstance<SongItem>()
-                                .filter { !it.isPodcast && !it.isUnavailable && !blocked.isBlocked(it) }
+        val downloads = if (steps.any { it.downloadedOnly || it.source == DjSource.Downloads }) {
+            async {
+                attempt(emptyList()) { database.dao().downloadedSongsByCreateDateAsc().first().asReversed().map { it.toSongItem() } }
+            }
+        } else null
+        val results = steps.map { step ->
+            async {
+                withTimeoutOrNull(8_000) {
+                    attempt(emptyList<SongItem>()) {
+                        val requireDownloads = step.downloadedOnly || step.source == DjSource.Downloads
+                        val downloaded = if (requireDownloads) downloads?.await().orEmpty() else emptyList()
+                        val downloadIds = if (requireDownloads) downloaded.mapTo(hashSetOf(), SongItem::id) else null
+                        fun playable(song: SongItem) =
+                            (downloadIds == null || song.id in downloadIds) &&
+                                !song.isPodcast && (!song.isUnavailable || downloadIds != null) && !blocked.isBlocked(song)
+                        val candidates = when (step.source) {
+                            DjSource.Catalog -> if (requireDownloads) downloaded else {
+                                val results = repository.searchFiltered(step.query, SearchFilter.SONG, recordSearchHistory = false)
+                                    .items.filterIsInstance<SongItem>()
+                                val name = normalizeDjWords(step.query)
+                                results.filter { song ->
+                                    normalizeDjWords(song.title) == name || song.artists.any { normalizeDjWords(it.name) == name }
+                                }.ifEmpty { results }
+                            }
+                            DjSource.History -> {
+                                val target = normalizeDjWords(step.query)
+                                loadHistory(DjHistoryRequest(target, djLookupTerm(target, step.query), false, step.limit == 1), step.limit, ::playable)
+                            }
+                            DjSource.Playlist -> loadPlaylist(step.collection)
+                            DjSource.Downloads -> downloaded
+                            DjSource.Recap -> loadRecap(step.collection)
+                            DjSource.Likes -> database.dao().likedSongsByCreateDateAsc().first().asReversed().map { it.toSongItem() }
                         }
-                    }.orEmpty()
-                }
-            }.awaitAll()
-        }
+                        val filter = normalizeDjWords(step.query)
+                        candidates.asSequence().filter(::playable).filter { song ->
+                            (step.source == DjSource.Catalog && !requireDownloads) || step.source == DjSource.History || filter.isEmpty() ||
+                                (listOf(song.title) + song.artists.map { it.name }).any {
+                                    " ${normalizeDjWords(it)} ".contains(" $filter ")
+                                }
+                        }.distinctBy(SongItem::id).take(step.limit).toList().withDownloadsPlayable(downloadIds.orEmpty())
+                    }
+                }.orEmpty()
+            }
+        }.awaitAll()
         val seen = mutableSetOf<String>()
-        val limit = if (steps.size == 1) 18 else 6
-        val songs = results.flatMap { section ->
-            section.asSequence().filter { seen.add(it.id) }.take(limit).toList()
+        val songs = mutableListOf<SongItem>()
+        results.forEachIndexed { index, section ->
+            val laterSections = results.drop(index + 1).count { it.isNotEmpty() }
+            songs += section.asSequence().filter { seen.add(it.id) }
+                .take((24 - songs.size - laterSections).coerceAtLeast(0)).toList()
         }
-        val model = when {
-            cloudQueries != null -> DjModel.Cloud
-            nanoQueries != null -> DjModel.Nano
-            else -> DjModel.Local
+        DjSession(songs, model, historyOnly = steps.isNotEmpty() && steps.all { it.source == DjSource.History })
+    }
+
+    private suspend fun loadHistory(
+        request: DjHistoryRequest,
+        limit: Int,
+        allowed: (SongItem) -> Boolean = { !it.isUnavailable },
+    ): List<SongItem> {
+        val blocked = BlockedContent.snapshot()
+        fun eligible(song: SongItem) = !song.isPodcast && !blocked.isBlocked(song) && allowed(song)
+        val candidates = database.visibleHistoryPage(
+            limit = 100,
+            offset = 0,
+            query = request.lookupTerm,
+            sortMode = HistorySortMode.NEWEST,
+            direction = SortDirection.DESCENDING,
+            catalogArtistIds = true,
+        )
+        val songs = mutableListOf<SongItem>()
+        for (entry in candidates) {
+            if (!request.matches(entry.title, entry.artistNames ?: entry.artists.split(", "))) continue
+            val song = database.historySong(entry.id) ?: continue
+            if (eligible(song)) songs += song
+            if (songs.size >= limit) break
         }
-        return DjSession(songs, model)
+        val repository = GlobalYouTubeRepository.instance
+        if (songs.isEmpty() && repository.isHistorySyncEnabled()) {
+            val synced = withTimeoutOrNull(5_000) {
+                attempt(emptyList()) { repository.getHistory().map { it.song } }
+            }.orEmpty()
+            songs += synced.asSequence()
+                .filter { request.matches(it.title, it.artists.map { artist -> artist.name }) && eligible(it) }
+                .distinctBy(SongItem::id)
+                .take(limit)
+                .toList()
+        }
+        return songs
+    }
+
+    private suspend fun loadPlaylist(name: String): List<SongItem> {
+        val normalized = normalizeDjWords(name)
+        val dao = database.dao()
+        val playlists = dao.playlistsByUpdatedDateAsc().first().asReversed()
+        if (normalized.isEmpty()) {
+            return buildList {
+                for (playlist in playlists) {
+                    addAll(dao.playlistSongs(playlist.id).first().filter { it.songs.isNotEmpty() }.map { it.toSongItem() })
+                }
+            }
+        }
+        val playlist = playlists.firstOrNull { normalizeDjWords(it.title) == normalized }?.playlist ?: return emptyList()
+        val saved = dao.playlistSongs(playlist.id).first().filter { it.songs.isNotEmpty() }.map { it.toSongItem() }
+        if (playlist.hasCompleteStoredSongs(saved)) return saved
+        val browseId = playlist.browseId ?: return saved
+        return GlobalYouTubeRepository.instance.getPlaylist(browseId).values.flatten().filterIsInstance<SongItem>().ifEmpty { saved }
+    }
+
+    private suspend fun loadRecap(yearText: String): List<SongItem> {
+        val now = Calendar.getInstance()
+        val currentYear = now.get(Calendar.YEAR)
+        val year = yearText.toIntOrNull() ?: currentYear
+        if (year !in 1900..currentYear) return emptyList()
+        val range = Calendar.getInstance().apply {
+            clear()
+            set(year, Calendar.JANUARY, 1)
+        }
+        val since = range.timeInMillis
+        range.add(Calendar.YEAR, 1)
+        val until = minOf(range.timeInMillis - 1, now.timeInMillis)
+        return database.wrappedStatisticsSnapshot(since, until).songItems
     }
 
     suspend fun prepare(mood: DjMood, current: SongItem?): DjSession {
@@ -196,11 +306,6 @@ internal class DjPlanner(private val database: MusicDatabase) {
         }
     }
 }
-
-internal fun readDjQueries(output: String?): List<String>? =
-    output?.lineSequence()?.map(String::trim)?.filter(String::isNotEmpty)?.toList()?.takeIf { lines ->
-        lines.size in 1..3 && lines.all { it.length <= 100 && it.any(Char::isLetterOrDigit) && '`' !in it }
-    }
 
 internal fun fallbackDjQueries(request: String): List<String> {
     val sequence = Regex("(?i)\\s*,?\\s*(?:;|\\by\\s+luego\\b|\\by\\s+despu[eé]s\\b|\\band\\s+then\\b|\\bluego\\b|\\bdespu[eé]s\\b|\\bthen\\b)\\s*,?\\s*")

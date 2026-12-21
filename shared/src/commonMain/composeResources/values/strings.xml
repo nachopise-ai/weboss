@@ -5985,7 +5985,6 @@
     <string name="dj_chill">Chill</string>
     <string name="dj_party">Party</string>
     <string name="dj_preparing">Preparing your mix…</string>
-    <string name="dj_voice">Song announcements</string>
     <string name="dj_enable_gemini">Enable Gemini Nano</string>
     <string name="dj_downloading">Downloading Gemini Nano…</string>
     <string name="dj_ai_ready">Gemini Nano runs on this phone.</string>
@@ -5995,8 +5994,6 @@
     <string name="dj_no_songs">Could not find songs for this mix. Play a song or try a different mood.</string>
     <string name="dj_local_playback_only">DJ is available for playback on this phone.</string>
     <string name="dj_stop">End DJ mode</string>
-    <string name="dj_announce_track">Now playing %1$s.</string>
-    <string name="dj_announce_artist">Now playing %1$s by %2$s.</string>
     <string name="dj_screen_title">Your DJ</string>
     <string name="dj_get">Get your DJ</string>
     <string name="dj_cloud_queue">DJ · Gemini Flash-Lite</string>
@@ -6022,4 +6019,5 @@
     <string name="dj_speech_empty">I didn’t catch that. Try again or type your request.</string>
     <string name="dj_speech_permission">Allow microphone access to dictate a request.</string>
     <string name="dj_request_unmatched">Try asking for a song, artist, genre, or a mix.</string>
+    <string name="dj_history_unmatched">I couldn’t find that in your history. Check the artist or song name and try again.</string>
 </resources>

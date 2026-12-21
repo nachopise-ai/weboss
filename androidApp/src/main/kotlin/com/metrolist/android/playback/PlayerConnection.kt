@@ -1023,10 +1023,10 @@ class PlayerConnection(
 
     internal fun endDj() = musicService?.endDj()
 
-    internal suspend fun startDj(songs: List<SongItem>, title: String, voice: Boolean): Boolean {
+    internal suspend fun startDj(songs: List<SongItem>, title: String): Boolean {
         awaitConnected()
         cancelPlaylistRequest()
-        return musicService?.startDj(songs, title, voice) == true
+        return musicService?.startDj(songs, title) == true
     }
 
     fun playQueue(

@@ -2782,4 +2782,5 @@
     <string name="dj_cloud_invalid">Google ha rechazado la clave. Revísala o espera un minuto si acabas de crearla.</string>
     <string name="dj_cloud_connection_failed">No se ha podido comprobar la clave. Vuelve a intentarlo en un momento.</string>
     <string name="dj_cloud_local_fallback">Gemini no ha respondido. WeBoss está preparando la mezcla en tu móvil.</string>
+    <string name="dj_history_unmatched">No hay coincidencias en tu historial. Revisa el nombre del artista o de la canción.</string>
 </resources>

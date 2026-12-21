@@ -138,6 +138,7 @@ object AppUpdateManager {
     private val mutableState = MutableStateFlow<AppUpdateState>(AppUpdateState.Idle)
     private val mutableReleases = MutableStateFlow<List<GitHubRelease>>(emptyList())
     private val operationMutex = Mutex()
+    private val automaticCheckMutex = Mutex()
 
     @Volatile private var activeDownload: Call? = null
     private val autoInstallRunning = AtomicBoolean(false)
@@ -209,11 +210,18 @@ object AppUpdateManager {
     val state: StateFlow<AppUpdateState> = mutableState.asStateFlow()
     val releases: StateFlow<List<GitHubRelease>> = mutableReleases.asStateFlow()
 
+    internal fun millisUntilAutomaticCheck(): Long {
+        val now = System.currentTimeMillis()
+        val lastAttempt = Settings.shared.lastUpdateCheckAttemptTimestamp
+        if (lastAttempt !in 1..now) return 0L
+        return (UPDATE_CHECK_INTERVAL_MILLIS - (now - lastAttempt)).coerceAtLeast(0L)
+    }
+
     suspend fun checkAtStartup(
         context: Context,
         networkEnabled: Boolean,
-    ): GitHubRelease? {
-        if (!BuildConfig.UPDATER_ENABLED) return null
+    ): GitHubRelease? = automaticCheckMutex.withLock {
+        if (!BuildConfig.UPDATER_ENABLED) return@withLock null
         if (Settings.shared.updateCacheSource != CACHE_SOURCE) {
             val notifications = NotificationManagerCompat.from(context)
             notifications.cancel(NOTIFICATION_ID)
@@ -229,19 +237,17 @@ object AppUpdateManager {
             Settings.shared.cachedUpdateReleasesJson = ""
             Settings.shared.pendingUpdateReleaseJson = ""
         }
-        val now = System.currentTimeMillis()
-        val lastAttempt = Settings.shared.lastUpdateCheckAttemptTimestamp
-        val checkIsDue = lastAttempt !in 1..now || now - lastAttempt >= CHECK_INTERVAL_MILLIS
-        if (networkEnabled && checkIsDue) {
-            return check(context, notify = Settings.shared.updateNotifications, preserveInstallError = true)
+        if (networkEnabled && millisUntilAutomaticCheck() == 0L) {
+            return@withLock check(context, notify = Settings.shared.updateNotifications, preserveInstallError = true)
         }
 
         val cached = withContext(Dispatchers.IO) { cachedAvailableRelease() }
         // A background download, playback-paused update, or notification-restored install failure must survive a startup check.
         when (val active = mutableState.value) {
-            is AppUpdateState.Downloading -> if (active.release.updateKey == cached?.updateKey) return cached
-            is AppUpdateState.Downloaded -> if (active.release.updateKey == cached?.updateKey && active.file.isFile) return cached
-            is AppUpdateState.Error -> if (active.failure == UpdateFailure.INSTALL) return cached
+            is AppUpdateState.Checking -> return@withLock cached
+            is AppUpdateState.Downloading -> if (active.release.updateKey == cached?.updateKey) return@withLock cached
+            is AppUpdateState.Downloaded -> if (active.release.updateKey == cached?.updateKey && active.file.isFile) return@withLock cached
+            is AppUpdateState.Error -> if (active.failure == UpdateFailure.INSTALL) return@withLock cached
             else -> Unit
         }
         mutableState.value =
@@ -250,7 +256,7 @@ object AppUpdateManager {
             } else {
                 AppUpdateState.Available(cached)
             }
-        return cached
+        cached
     }
 
     suspend fun loadReleaseHistory() =
@@ -1005,7 +1011,7 @@ object AppUpdateManager {
     }
 }
 
-private const val CHECK_INTERVAL_MILLIS = 60 * 60 * 1_000L
+internal const val UPDATE_CHECK_INTERVAL_MILLIS = 5 * 60 * 1_000L
 private const val CACHE_SOURCE = "github-releases-weboss-v1"
 private const val WEBOSS_UPDATE_REPOSITORY = "nachopise-ai/weboss"
 private const val WEBOSS_RELEASE_URL = "https://github.com/$WEBOSS_UPDATE_REPOSITORY/releases"

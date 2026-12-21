@@ -26,13 +26,13 @@ class WeBossUpdateWorker(
     companion object {
         fun schedule(context: Context) {
             if (!BuildConfig.UPDATER_ENABLED) return
-            val request = PeriodicWorkRequestBuilder<WeBossUpdateWorker>(1, TimeUnit.HOURS)
-                .setInitialDelay(1, TimeUnit.HOURS)
+            val request = PeriodicWorkRequestBuilder<WeBossUpdateWorker>(15, TimeUnit.MINUTES)
+                .setInitialDelay(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 "weboss-update-notices",
-                ExistingPeriodicWorkPolicy.KEEP,
+                ExistingPeriodicWorkPolicy.UPDATE,
                 request,
             )
         }

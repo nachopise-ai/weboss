@@ -143,6 +143,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.currentStateAsState
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -242,6 +243,7 @@ import com.metrolist.android.ui.theme.MetrolistTheme
 import com.metrolist.android.ui.utils.appBarScrollBehavior
 import com.metrolist.android.ui.utils.resetHeightOffset
 import com.metrolist.android.update.AppUpdateManager
+import com.metrolist.android.update.UPDATE_CHECK_INTERVAL_MILLIS
 import com.metrolist.android.update.WeBossUpdateWorker
 import com.metrolist.android.update.AppUpdateState
 import com.metrolist.android.update.GitHubRelease
@@ -297,7 +299,6 @@ import com.metrolist.shared.generated.resources.updates_action
 import com.metrolist.shared.generated.resources.updates_available_message
 import com.metrolist.shared.generated.resources.updates_available_title
 import com.metrolist.shared.generated.resources.updates_changelog_preview
-import com.metrolist.shared.generated.resources.updates_pending_parenthetical
 import com.metrolist.shared.generated.resources.youtube_music
 import com.metrolist.shared.generated.resources.youtube_session_expired_message
 import com.metrolist.shared.generated.resources.youtube_session_expired_title
@@ -403,7 +404,6 @@ import org.jetbrains.compose.resources.getPluralString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import coil3.compose.AsyncImage as CoilAsyncImage
 import com.metrolist.android.ui.screens.settings.IntegrationsScreen as SettingsIntegrationsScreen
@@ -607,6 +607,7 @@ fun MetrolistApp(
         var installedReleaseNotes by remember { mutableStateOf<GitHubRelease?>(null) }
         val updateScope = rememberCoroutineScope()
         val appUpdateState by AppUpdateManager.state.collectAsState()
+        val viewingUpdateDetails by rememberUpdatedState(currentRoute == Screen.UpdateDetails)
         val hasPendingUpdate =
             when (val state = appUpdateState) {
                 is AppUpdateState.Available,
@@ -619,54 +620,32 @@ fun MetrolistApp(
                 else -> false
             }
 
-        LaunchedEffect(Unit) {
-            if (!BuildConfig.UPDATER_ENABLED || !App.claimStartupUpdateCheck()) return@LaunchedEffect
-            WeBossUpdateWorker.schedule(context)
-            val previousVersion = Settings.shared.lastRunAppVersion
-            val wasUpdated = previousVersion.isNotBlank() && previousVersion != BuildConfig.VERSION_NAME
-            val available =
-                AppUpdateManager.checkAtStartup(
-                    context = context,
-                    networkEnabled = Settings.shared.checkForUpdates,
-                )
-            if (available == null) {
-                Settings.shared.updatePromptVersion = ""
-                Settings.shared.launchesSinceUpdatePrompt = 0
-            } else if (Settings.shared.updatePromptVersion != available.updateKey) {
-                Settings.shared.updatePromptVersion = available.updateKey
-                Settings.shared.launchesSinceUpdatePrompt = 0
-                updatePrompt = available
-            } else {
-                val launches = Settings.shared.launchesSinceUpdatePrompt + 1
-                if (launches >= 2) {
-                    updatePrompt = available
-                    Settings.shared.launchesSinceUpdatePrompt = 0
-                } else {
-                    Settings.shared.launchesSinceUpdatePrompt = launches
+        LaunchedEffect(lifecycleOwner) {
+            if (!BuildConfig.UPDATER_ENABLED) return@LaunchedEffect
+            if (App.claimStartupUpdateCheck()) {
+                WeBossUpdateWorker.schedule(context)
+                val previousVersion = Settings.shared.lastRunAppVersion
+                val wasUpdated = previousVersion.isNotBlank() && previousVersion != BuildConfig.VERSION_NAME
+                AppUpdateManager.checkAtStartup(context, networkEnabled = Settings.shared.checkForUpdates)
+                if (wasUpdated) {
+                    installedReleaseNotes =
+                        AppUpdateManager.pendingReleaseForInstalledVersion()
+                            ?: AppUpdateManager.releaseForInstalledVersion()
+                }
+                if (!wasUpdated || installedReleaseNotes != null || AppUpdateManager.releases.value.isNotEmpty()) {
+                    Settings.shared.lastRunAppVersion = BuildConfig.VERSION_NAME
                 }
             }
-            if (wasUpdated) {
-                installedReleaseNotes =
-                    AppUpdateManager.pendingReleaseForInstalledVersion()
-                        ?: AppUpdateManager.releaseForInstalledVersion()
-            }
-            if (!wasUpdated || installedReleaseNotes != null ||
-                AppUpdateManager.releases.value.isNotEmpty()
-            ) {
-                Settings.shared.lastRunAppVersion = BuildConfig.VERSION_NAME
-            }
-        }
-
-        LaunchedEffect(Unit) {
-            if (!BuildConfig.UPDATER_ENABLED) return@LaunchedEffect
-            while (true) {
-                delay(1.hours)
-                if (!Settings.shared.checkForUpdates) continue
-                val release = AppUpdateManager.checkAtStartup(context, networkEnabled = true) ?: continue
-                if (Settings.shared.updatePromptVersion != release.updateKey) {
-                    Settings.shared.updatePromptVersion = release.updateKey
-                    Settings.shared.launchesSinceUpdatePrompt = 0
-                    updatePrompt = release
+            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                var promptedUpdateKey: String? = null
+                while (true) {
+                    val release = AppUpdateManager.checkAtStartup(context, networkEnabled = Settings.shared.checkForUpdates)
+                    if (release != null && release.updateKey != promptedUpdateKey && !viewingUpdateDetails) {
+                        promptedUpdateKey = release.updateKey
+                        updatePrompt = release
+                    }
+                    val untilNextCheck = AppUpdateManager.millisUntilAutomaticCheck()
+                    delay(if (untilNextCheck > 0L) untilNextCheck else UPDATE_CHECK_INTERVAL_MILLIS)
                 }
             }
         }
@@ -1540,8 +1519,8 @@ fun MetrolistApp(
                                         topBar = {
                                             if (shouldShowTopBar) {
                                                 val topBarTitle: @Composable () -> Unit = {
-                                                    AppTitleWithUpdateWarning(
-                                                        title =
+                                                    Text(
+                                                        text =
                                                             when (navigationState.topLevelRoute) {
                                                                 Screen.Home -> {
                                                                     stringResource(Res.string.home)
@@ -1563,11 +1542,9 @@ fun MetrolistApp(
                                                                     ""
                                                                 }
                                                             },
-                                                        // Offline the update cannot be fetched anyway, and the account badge still shows it.
-                                                        showWarning =
-                                                            hasPendingUpdate &&
-                                                                navigationState.topLevelRoute == Screen.Home &&
-                                                                playbackNetworkState.connected,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        style = MaterialTheme.typography.titleLargeEmphasized,
                                                     )
                                                 }
                                                 val topBarSubtitle: @Composable () -> Unit = {
@@ -2305,32 +2282,6 @@ private fun TopBarProfileAvatar(
                     fontWeight = FontWeight.Bold,
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun AppTitleWithUpdateWarning(
-    title: String,
-    showWarning: Boolean,
-) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(
-            text = title,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            style = MaterialTheme.typography.titleLargeEmphasized,
-        )
-        if (showWarning) {
-            Text(
-                text = stringResource(Res.string.updates_pending_parenthetical),
-                modifier = Modifier.weight(1f, fill = false).padding(start = 8.dp),
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }

@@ -1,100 +1,103 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Mood keywords and seed rules adapted from Pablo Soage's Rustify v5.7.0-beta.
+// https://github.com/PabloSoage/Rustify/blob/v5.7.0-beta/shared/src/commonMain/kotlin/com/varuna/rustify/dj/HeuristicDjProvider.kt
 package com.metrolist.android.dj
 
-internal enum class DjSource(val code: String) {
-    Catalog("C"),
-    History("H"),
-    Playlist("P"),
-    Downloads("D"),
-    Recap("R"),
-    Likes("L"),
-}
+internal enum class DjSource { SongOrArtist, Artist, Radio, History, Playlist, Downloads, Recap, Likes, Mood, Personal }
 
 internal data class DjMusicStep(
     val source: DjSource,
-    val limit: Int,
-    val collection: String = "",
+    val limit: Int = 18,
     val query: String = "",
+    val artist: String = "",
     val downloadedOnly: Boolean = false,
+    val history: DjHistoryRequest? = null,
 )
 
-internal const val DJ_PLAN_INSTRUCTIONS = """Make a music playback plan. Return up to 5 lines, in playback order, as source|count|collection|query|offline.
-C=YouTube Music search, H=already heard, P=saved playlist, D=downloaded music, R=Wrapped/Recap, L=liked tracks.
-Count is 1 for one song, otherwise 1–18. Collection is the exact playlist name for P (blank to search saved playlists) or year for R, blank otherwise. Query is a short song title, artist name or catalog search; leave it blank when unfiltered. Offline is 1 to require a download, 0 otherwise. Apply it to the relevant source instead of adding a separate D line when the user wants an intersection. Keep artist names, titles and numbers. Output only the lines, or NONE for a nonmusic request."""
-
-private val playlistMention = Regex("""\b(?:mis? (?:playlists?|listas?(?: de reproduccion)?)|(?:de la|en la) (?:playlist|lista)|my playlists?)\b""")
-private val downloadsMention = Regex("""\b(?:descargad[ao]s?|descargas|sin conexion|downloaded|downloads|offline)\b""")
-private val recapMention = Regex("""\b(?:recap|wrapped|resumen (?:musical|del ano|anual))\b""")
-private val likesMention = Regex("""\b(?:mis favoritas|mis me gusta|las que me gustan|my likes|my liked songs)\b""")
-private val directPlaylist = Regex("""^(?:ponme |pon |reproduce |quiero escuchar |play )?(?:mi playlist |mi lista(?: de reproduccion)? |my playlist )(.+)$""", RegexOption.IGNORE_CASE)
-private val directCatalog = Regex("""^(?:ponme |pon |reproduce |play )([\p{L}\p{N} .'-]{1,48})$""", RegexOption.IGNORE_CASE)
-private val directDownloadFilter = Regex("""^(?:ponme |pon |reproduce |play )?(?:mis |una cancion |un tema |algo )?(?:canciones |temas )?descargad[ao]s? de (.+)$""")
-private val yearNumber = Regex("""\b(?:19|20)\d{2}\b""")
-private val compoundRequest = Regex("""\b(?:luego|despues|ademas|then|and also|mezcla|combina|mix|combine|que sean|solo las|de las)\b""")
-
-internal fun mentionedDjSources(phrase: String): Set<DjSource> {
-    val text = normalizeDjWords(phrase)
-    return buildSet {
-        if (readDjHistoryRequest(phrase) != null) add(DjSource.History)
-        if (playlistMention.containsMatchIn(text)) add(DjSource.Playlist)
-        if (downloadsMention.containsMatchIn(text)) add(DjSource.Downloads)
-        if (recapMention.containsMatchIn(text)) add(DjSource.Recap)
-        if (likesMention.containsMatchIn(text)) add(DjSource.Likes)
-    }
+internal enum class DjVibe(val search: String, val cues: Regex, val offlineGenres: Regex) {
+    Focus("focus instrumental music", Regex("""\b(?:estudi\w*|concentr\w*|trabaj\w*|study|focus)\b"""), Regex("ambient|classical|instrumental|lo fi|piano")),
+    Workout("workout high energy music", Regex("""\b(?:gym|entren\w*|correr|running|workout)\b"""), Regex("dance|metal|techno|electronic|hip hop")),
+    Chill("chill relaxing music", Regex("""\b(?:tranquil\w*|chill|relax\w*|calma|suave)\b"""), Regex("ambient|acoustic|chill|jazz|lo fi|piano")),
+    Party("party dance music", Regex("""\b(?:energia|energy|fiesta|party|baila\w*|dance)\b"""), Regex("dance|disco|house|party|reggaeton")),
+    Sad("sad songs", Regex("""\b(?:triste\w*|sad|melanc\w*|lluvia|rain)\b"""), Regex("sad|melancol")),
+    Happy("happy upbeat music", Regex("""\b(?:feliz|happy|alegr\w*|buen rollo|good vibes)\b"""), Regex("happy|upbeat")),
 }
 
-internal fun directDjStep(phrase: String, sources: Set<DjSource>): DjMusicStep? {
-    if (sources.size > 1 || compoundRequest.containsMatchIn(normalizeDjWords(phrase))) return null
-    val limit = if (isSingleDjSong(phrase)) 1 else 12
-    return when (sources.singleOrNull()) {
-        DjSource.Playlist -> directPlaylist.matchEntire(phrase.trim())?.groupValues?.get(1)
-            ?.trim(' ', '"', '\'')?.takeIf(String::isNotBlank)
-            ?.let { DjMusicStep(DjSource.Playlist, limit, collection = it) }
-        DjSource.Downloads -> {
-            val text = normalizeDjWords(phrase)
-            val filter = directDownloadFilter.matchEntire(text)?.groupValues?.get(1)
+private val sequence = Regex("""(?i)\s*,?\s*(?:;|\b(?:y luego|y despu[eé]s|luego|despu[eé]s|and then|then)\b)\s*""")
+private val offlineSuffix = Regex(""" (?:que (?:esten|este|tenga|tengas) descargad[oa]s?|solo descargad[oa]s?|sin conexion|offline)$""")
+private val spanishNumbers = listOf("una", "dos", "tres", "cuatro", "cinco", "seis", "siete", "ocho", "nueve", "diez", "once", "doce", "trece", "catorce", "quince", "dieciseis", "diecisiete", "dieciocho", "diecinueve", "veinte")
+private val englishNumbers = listOf("one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten")
+private val number = (listOf("\\d{1,2}") + spanishNumbers + englishNumbers).joinToString("|")
+private val numberPrefix = Regex("""^($number) (?:(?:canciones|temas|songs|tracks) |(?=de |del |from |by ))""")
+private val createPlaylist = Regex(
+    """^(?:(?:oye|por favor|please|dj) )*(?:(?:puedes|me puedes) )?(?:(?:hazme|haz|hacer|creame|crea|crear|guardame|guarda|preparame|prepara) (?:(?:una|la) )?(?:playlist|lista(?: de reproduccion)?)|(?:make|create|save) (?:me )?(?:a )?playlist)(?: (?:de|con|with|from|of))? (.+)$""",
+)
+private val latest = Regex(
+    """^(?:(?:de )?(?:las |los |mis |the |my )?)?(?:(?:ultim[oa]s?|last|latest|most recent)(?: ($number))?|($number) ultim[oa]s?)(?: (?:canciones|temas|pistas|songs|tracks))?(?: (.+))?$""",
+)
+private val playlistName = Regex("""^(?:(?:algo|una cancion|un tema|canciones) )?(?:de )?(?:(?:mi|la) (?:playlist|lista(?: de reproduccion)?)|my playlist)(?: (.+))?$""")
+private val downloads = Regex("""^(?:(?:algo|una cancion|un tema|canciones|temas) )?(?:de )?(?:(?:mis|las|los|my) )?(?:descargas|descargad[oa]s?|downloads|downloaded(?: songs| tracks)?)(?: (?:de|by) (.+))?$""")
+private val recap = Regex("""^(?:algo de )?(?:(?:mi|my|el) )?(?:recap|wrapped|resumen musical)(?: (?:de |del )?((?:19|20)\d{2}))?$""")
+private val likes = Regex("""^(?:algo de )?(?:mis favoritas|mis me gusta|las que me gustan|my likes|my liked songs)$""")
+private val namedArtist = Regex("""^(?:(?:una cancion|una pista|un tema|una|canciones|temas|algo) (?:del artista|del|de)|del|de|(?:a song|a track|something|songs|tracks) by|by) (.+)$""")
+private val moreBy = Regex("""^(?:mas de|more of) (.+)$""")
+private val similar = Regex("""^(?:algo )?(?:parecid[oa] a|similar a|como|like|similar to) (.+)$""")
+private val songPrefix = Regex("""^(?:una cancion|la cancion|un tema|el tema|una pista|a song|the song|a track|the track) """)
+private val vague = Regex("""\b(?:algo|musica|something|music|mix|mezcla)\b""")
+private val personal = Regex("""^(?:para mi|for me|mi mezcla|my mix|sorprendeme|surprise me|lo de siempre|algo nuevo|descubre musica|discover)$""")
+private val newMusic = Regex("""\b(?:nuevo|nueva|novedades|descubre|discover|something new)\b""")
+private val genre = Regex("""^(?:metal|heavy metal|rock|pop|jazz|rap|reggaeton|electronica|clasica|lo fi|hip hop)(?: .+)?$""")
+
+internal fun localDjPlan(phrase: String): List<DjMusicStep> =
+    sequence.split(phrase.trim(), limit = 5).map { part -> localDjStep(part) ?: return emptyList() }
+
+internal fun djPlaylistContents(phrase: String): String? =
+    createPlaylist.matchEntire(normalizeDjWords(phrase))?.groupValues?.get(1)
+
+private fun djCount(value: String): Int? =
+    value.toIntOrNull() ?: spanishNumbers.indexOf(value).takeIf { it >= 0 }?.plus(1)
+        ?: englishNumbers.indexOf(value).takeIf { it >= 0 }?.plus(1)
+
+private fun localDjStep(phrase: String): DjMusicStep? {
+    val normalized = normalizeDjWords(phrase)
+    val offline = offlineSuffix.containsMatchIn(normalized)
+    val command = normalized.replace(offlineSuffix, "").replace(djPlayPrefix, "").trim()
+    if (command.isBlank()) return null
+    latest.matchEntire(command)?.let { match ->
+        val (standardCount, reversedCount, filter) = match.destructured
+        val limit = (djCount(standardCount.ifEmpty { reversedCount }) ?: 18).coerceIn(1, 24)
+        val history = readDjHistoryRequest("$filter de mi historial")?.let {
+            it.copy(lookupTerm = djLookupTerm(it.target, phrase))
+        } ?: return null
+        return DjMusicStep(DjSource.History, limit, downloadedOnly = offline, history = history)
+    }
+    val count = numberPrefix.find(command)?.groupValues?.get(1)?.let(::djCount)
+    val limit = count?.coerceIn(1, 24) ?: if (isSingleDjSong(phrase)) 1 else 18
+    val body = command.replace(numberPrefix, "")
+    val history = readDjHistoryRequest(body)?.let {
+        it.copy(lookupTerm = djLookupTerm(it.target, phrase))
+    }
+    if (history != null) return DjMusicStep(DjSource.History, limit, downloadedOnly = offline, history = history)
+    val parsed = when {
+        playlistName.matches(body) -> DjMusicStep(DjSource.Playlist, limit, playlistName.matchEntire(body)!!.groupValues[1])
+        downloads.matches(body) -> DjMusicStep(DjSource.Downloads, limit, artist = downloads.matchEntire(body)!!.groupValues[1])
+        recap.matches(body) -> DjMusicStep(DjSource.Recap, limit, recap.matchEntire(body)!!.groupValues[1])
+        likes.matches(body) -> DjMusicStep(DjSource.Likes, limit)
+        personal.matches(body) -> DjMusicStep(DjSource.Personal, limit, query = if (newMusic.containsMatchIn(body)) "discover" else "")
+        similar.matches(body) -> DjMusicStep(DjSource.Radio, limit, similar.matchEntire(body)!!.groupValues[1])
+        moreBy.matches(body) -> DjMusicStep(DjSource.Artist, limit, moreBy.matchEntire(body)!!.groupValues[1])
+        namedArtist.matches(body) && !genre.matches(namedArtist.matchEntire(body)!!.groupValues[1]) ->
+            DjMusicStep(DjSource.Artist, limit, namedArtist.matchEntire(body)!!.groupValues[1])
+        else -> {
+            val vibe = DjVibe.entries.firstOrNull { it.cues.containsMatchIn(body) }
+            val genreQuery = body.removePrefix("musica ").removePrefix("algo de ").removePrefix("una cancion de ")
             when {
-                filter != null -> DjMusicStep(DjSource.Downloads, limit, query = filter)
-                Regex("""^(?:(?:pon|ponme|reproduce|play) )?(?:(?:mis|las|los|my) )?(?:(?:canciones|temas|songs|tracks) )?(?:descargas|descargadas|descargados|downloads|downloaded(?: songs| tracks)?)$""")
-                    .matches(text) -> DjMusicStep(DjSource.Downloads, limit)
-                else -> null
+                genre.matches(genreQuery) -> DjMusicStep(DjSource.Mood, limit, genreQuery)
+                vibe != null && (vague.containsMatchIn(body) || body == vibe.name.lowercase() || body in setOf("relax", "fiesta", "tranquilo", "entrenar")) ->
+                    DjMusicStep(DjSource.Mood, limit, vibe.search)
+                else -> DjMusicStep(DjSource.SongOrArtist, limit, body.replace(songPrefix, ""))
             }
         }
-        DjSource.Recap -> if (Regex("""^(?:(?:pon|ponme|reproduce|play) )?(?:(?:mi|my) )?(?:recap|wrapped|resumen musical)(?: (?:de |del )?(?:19|20)\d{2})?$""").matches(normalizeDjWords(phrase))) {
-            DjMusicStep(DjSource.Recap, limit, collection = yearNumber.find(phrase)?.value.orEmpty())
-        } else null
-        DjSource.Likes -> if (Regex("""^(?:(?:pon|ponme|reproduce|play) )?(?:mis favoritas|mis me gusta|las que me gustan|my likes|my liked songs)$""").matches(normalizeDjWords(phrase))) {
-            DjMusicStep(DjSource.Likes, limit)
-        } else null
-        null -> directCatalog.matchEntire(phrase.trim())?.groupValues?.get(1)
-            ?.takeUnless { Regex("""\b(?:algo|para|sin|excepto|canciones|temas|tracks|songs|una cancion|un tema|a song|something|without|for)\b""").containsMatchIn(normalizeDjWords(it)) }
-            ?.let { DjMusicStep(DjSource.Catalog, limit, query = it) }
-        else -> null
     }
-}
-
-internal fun readDjPlan(output: String?, mentioned: Set<DjSource>): List<DjMusicStep>? {
-    val lines = output?.lineSequence()?.map(String::trim)?.filter(String::isNotEmpty)?.toList() ?: return null
-    if (lines.size !in 1..5) return null
-    val steps = lines.map { line ->
-        val fields = line.split('|').map(String::trim)
-        if (fields.size != 5 || fields.any { it.length > 100 }) return null
-        val source = DjSource.entries.firstOrNull { it.code == fields[0].uppercase() } ?: return null
-        val limit = fields[1].toIntOrNull()?.takeIf { it in 1..18 } ?: return null
-        val collection = fields[2]
-        val query = fields[3]
-        val offline = fields[4]
-        if (offline != "0" && offline != "1") return null
-        when (source) {
-            DjSource.Playlist -> Unit
-            DjSource.Recap -> if (collection.isNotEmpty() && !yearNumber.matches(collection)) return null
-            DjSource.Catalog -> if (collection.isNotEmpty() || query.isEmpty()) return null
-            else -> if (collection.isNotEmpty()) return null
-        }
-        DjMusicStep(source, limit, collection, query, offline == "1")
-    }.distinct()
-    return steps.takeIf {
-        mentioned.all { source ->
-            steps.any { it.source == source || (source == DjSource.Downloads && it.downloadedOnly) }
-        }
-    }
+    return parsed.copy(downloadedOnly = offline || parsed.source == DjSource.Downloads)
 }

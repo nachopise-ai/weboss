@@ -41,7 +41,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -68,7 +67,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.google.mlkit.genai.common.FeatureStatus
 import com.metrolist.android.R
 import com.metrolist.android.playback.PlayerConnection
 import com.metrolist.android.utils.startActivitySafely
@@ -76,9 +74,8 @@ import com.metrolist.shared.db.MusicDatabase
 import com.metrolist.shared.generated.resources.Res
 import com.metrolist.shared.generated.resources.back
 import com.metrolist.shared.generated.resources.cancel
-import com.metrolist.shared.generated.resources.dj_ai_download_failed
-import com.metrolist.shared.generated.resources.dj_ai_queue
 import com.metrolist.shared.generated.resources.dj_ask
+import com.metrolist.shared.generated.resources.dj_artist_suggestion
 import com.metrolist.shared.generated.resources.dj_chill
 import com.metrolist.shared.generated.resources.dj_cloud_checking
 import com.metrolist.shared.generated.resources.dj_cloud_clipboard
@@ -92,15 +89,16 @@ import com.metrolist.shared.generated.resources.dj_cloud_missing_key
 import com.metrolist.shared.generated.resources.dj_cloud_open_failed
 import com.metrolist.shared.generated.resources.dj_cloud_queue
 import com.metrolist.shared.generated.resources.dj_cloud_studio
-import com.metrolist.shared.generated.resources.dj_downloading
-import com.metrolist.shared.generated.resources.dj_enable_gemini
 import com.metrolist.shared.generated.resources.dj_get
 import com.metrolist.shared.generated.resources.dj_history_unmatched
 import com.metrolist.shared.generated.resources.dj_listening
 import com.metrolist.shared.generated.resources.dj_local_playback_only
 import com.metrolist.shared.generated.resources.dj_mood
 import com.metrolist.shared.generated.resources.dj_no_songs
+import com.metrolist.shared.generated.resources.dj_offline_no_tracks
 import com.metrolist.shared.generated.resources.dj_party
+import com.metrolist.shared.generated.resources.dj_playlist_name
+import com.metrolist.shared.generated.resources.dj_playlist_saved
 import com.metrolist.shared.generated.resources.dj_preparing
 import com.metrolist.shared.generated.resources.dj_request_example
 import com.metrolist.shared.generated.resources.dj_request_unmatched
@@ -125,6 +123,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONException
 import org.json.JSONObject
 import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource as sharedPainterResource
 import org.jetbrains.compose.resources.stringResource
 
@@ -135,7 +134,7 @@ private val djBlueBorder = Color(0xFF5A9FD4)
 private val geminiKeysUrl = "https://aistudio.google.com/apikey".toUri()
 
 @Composable
-internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account: String?, onDismiss: () -> Unit) {
+internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account: String?, online: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val owner = LocalLifecycleOwner.current
     val focus = LocalFocusManager.current
@@ -146,8 +145,9 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
     var listening by remember { mutableStateOf(false) }
     var speechJob by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<StringResource?>(null) }
-    var modelStatus by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<StringResource?>(null) }
+    var savedPlaylist by remember { mutableStateOf<String?>(null) }
+    var artistSuggestion by remember { mutableStateOf<String?>(null) }
     var apiKey by remember(account) {
         mutableStateOf(account?.let { DjGemini.readKey(personalDjKeys().optString(it)) })
     }
@@ -155,7 +155,6 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
     var visitedStudio by rememberSaveable(account) { mutableStateOf(false) }
     var connectionError by remember { mutableStateOf<StringResource?>(null) }
     val title = stringResource(Res.string.dj_title)
-    val aiTitle = stringResource(Res.string.dj_ai_queue)
     val cloudTitle = stringResource(Res.string.dj_cloud_queue)
     val sendLabel = stringResource(Res.string.dj_send)
 
@@ -196,28 +195,36 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
     }
 
     fun startMix(phrase: String? = null) {
-        if (apiKey == null || progress != null || listening || connecting) return
+        val key = apiKey ?: return
+        if (progress != null || listening || connecting) return
         focus.clearFocus()
         progress = Res.string.dj_preparing
         error = null
+        savedPlaylist = null
+        artistSuggestion = null
         scope.launch {
             try {
                 val mix = if (phrase == null) {
-                    planner.prepare(mood, player.currentSong.value)
+                    planner.prepare(mood, player.currentSong.value, online)
                 } else {
-                    planner.prepareRequest(phrase, apiKey) { progress = Res.string.dj_cloud_local_fallback }
+                    planner.prepareRequest(phrase, player.currentSong.value, online, key) {
+                        progress = Res.string.dj_cloud_local_fallback
+                    }
                 }
-                val mixTitle = when (mix.model) {
-                    DjModel.Local -> title
-                    DjModel.Nano -> aiTitle
-                    DjModel.Cloud -> cloudTitle
-                }
+                val mixTitle = if (mix.usedGemini) cloudTitle else title
                 if (mix.songs.isEmpty()) {
+                    artistSuggestion = mix.artistSuggestion
                     error = when {
                         mix.historyOnly -> Res.string.dj_history_unmatched
+                        !online -> Res.string.dj_offline_no_tracks
                         phrase == null -> Res.string.dj_no_songs
                         else -> Res.string.dj_request_unmatched
                     }
+                } else if (mix.savePlaylist) {
+                    val name = getString(Res.string.dj_playlist_name, mix.songs.size)
+                    planner.savePlaylist(name, mix.songs)
+                    savedPlaylist = name
+                    request = ""
                 } else if (player.startDj(mix.songs, mixTitle)) {
                     onDismiss()
                 } else {
@@ -239,6 +246,8 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
         if (apiKey == null || listening || progress != null || connecting) return
         focus.clearFocus()
         error = null
+        savedPlaylist = null
+        artistSuggestion = null
         listening = true
         speechJob = scope.launch {
             val result = try {
@@ -284,9 +293,6 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
         }
     }
     val connected = apiKey != null
-    LaunchedEffect(planner, connected) {
-        modelStatus = if (connected) planner.modelStatus() else null
-    }
     val controlsEnabled = connected && progress == null && !listening && !connecting
     val orbStatus = when {
         connecting -> Res.string.dj_cloud_checking
@@ -419,17 +425,11 @@ internal fun DjDialog(database: MusicDatabase, player: PlayerConnection, account
                     Text(stringResource(it), color = Color.White)
                 }
                 error?.let { Text(stringResource(it), color = Color(0xFFFFB9B2)) }
-                if (modelStatus == FeatureStatus.DOWNLOADABLE || modelStatus == FeatureStatus.DOWNLOADING) {
-                    TextButton(enabled = controlsEnabled, onClick = {
-                        progress = Res.string.dj_downloading
-                        error = null
-                        scope.launch {
-                            try {
-                                if (!planner.downloadModel()) error = Res.string.dj_ai_download_failed
-                                modelStatus = planner.modelStatus()
-                            } finally { progress = null }
-                        }
-                    }) { Text(stringResource(Res.string.dj_enable_gemini), color = Color.White) }
+                artistSuggestion?.let {
+                    Text(stringResource(Res.string.dj_artist_suggestion, it), color = Color.White)
+                }
+                savedPlaylist?.let {
+                    Text(stringResource(Res.string.dj_playlist_saved, it), color = Color.White)
                 }
                 if (player.hasActiveDj()) {
                     TextButton(enabled = progress == null && !listening && !connecting, onClick = { player.endDj(); onDismiss() }) {

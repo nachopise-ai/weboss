@@ -2769,6 +2769,15 @@
     <string name="friends_access_admin_approved">Aprobada</string>
     <string name="friends_access_admin_expired">Código caducado</string>
     <string name="friends_access_admin_rejected">Rechazada</string>
+    <string name="dj_screen_title">Tu DJ</string>
+    <string name="dj_ask">Pídele música a tu DJ</string>
+    <string name="dj_request_example">Pon una de Calle 209 que ya haya escuchado</string>
+    <string name="dj_playlist_name">DJ · %1$d canciones</string>
+    <string name="dj_playlist_saved">«%1$s» guardada en tu biblioteca.</string>
+    <string name="dj_artist_suggestion">¿Te referías a %1$s? Puedes corregir el nombre en tu petición.</string>
+    <string name="dj_tap_to_speak">Toca para hablar</string>
+    <string name="dj_offline_no_tracks">No hay canciones descargadas que coincidan.</string>
+    <string name="dj_history_unmatched">No hay coincidencias en tu historial. Revisa el nombre del artista o de la canción.</string>
     <string name="dj_get">Consigue tu DJ</string>
     <string name="dj_cloud_queue">DJ · Gemini Flash-Lite</string>
     <string name="dj_cloud_connected">Gemini personal conectado</string>
@@ -2782,5 +2791,4 @@
     <string name="dj_cloud_invalid">Google ha rechazado la clave. Revísala o espera un minuto si acabas de crearla.</string>
     <string name="dj_cloud_connection_failed">No se ha podido comprobar la clave. Vuelve a intentarlo en un momento.</string>
     <string name="dj_cloud_local_fallback">Gemini no ha respondido. WeBoss está preparando la mezcla en tu móvil.</string>
-    <string name="dj_history_unmatched">No hay coincidencias en tu historial. Revisa el nombre del artista o de la canción.</string>
 </resources>

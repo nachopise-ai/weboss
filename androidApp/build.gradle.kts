@@ -272,7 +272,7 @@ android {
         applicationId = "com.metrolist.music"
         minSdk = 24
         targetSdk = 37
-        versionCode = 167
+        versionCode = 168
         versionName = appVersion
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -506,7 +506,6 @@ dependencies {
     implementation(libs.ktor.client.websockets)
     implementation("androidx.credentials:credentials:1.5.0")
     implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
-    implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")

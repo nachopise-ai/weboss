@@ -978,7 +978,7 @@ fun MetrolistApp(
                         ?: authManager.dataSyncId.takeIf(String::isNotBlank)?.let { "youtube:$it" }
                 } else null
                 key(account) {
-                    DjDialog(database, playerConnection, account) { djDialogOpen = false }
+                    DjDialog(database, playerConnection, account, playbackNetworkState.connected) { djDialogOpen = false }
                 }
             }
             if (friendsPanelOpen) {
